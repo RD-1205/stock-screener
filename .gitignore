@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# databases + downloaded data
+*.db
+*.db-wal
+*.db-shm
+companyfacts.zip
+_fixtures/
+fixtures/
+
+.env
+logs/
+.DS_Store
+.idea/
+.vscode/
+.pytest_cache/
+
+# downloaded company logos
+logo_cache/
+news_img_cache/

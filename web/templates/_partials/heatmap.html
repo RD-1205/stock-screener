@@ -1,0 +1,35 @@
+{# Index heatmap with index tabs. Tabs swap this whole block via HTMX, so
+   the page itself never reloads. hm = {slug, label, svg, meta}. #}
+<div class="heatmap-block" id="heatmap-block">
+  <div class="heatmap-head">
+    <div class="tabs" role="tablist" aria-label="Heatmap index">
+      {% if heatmaps|length > 1 %}{% for slug, label in heatmaps.items() %}
+        <button type="button" role="tab" class="tab{% if slug == hm.slug %} is-active{% endif %}"
+                aria-selected="{{ 'true' if slug == hm.slug else 'false' }}"
+                hx-get="/partials/heatmap/{{ slug }}" hx-target="#heatmap-block"
+                hx-swap="outerHTML">{{ label }}</button>
+      {% endfor %}{% endif %}
+    </div>
+    <div class="heatmap-legend" aria-hidden="true">
+      <span>-3%</span>
+      <i class="hm-n3"></i><i class="hm-n2"></i><i class="hm-n1"></i><i class="hm-0"></i><i class="hm-p1"></i><i class="hm-p2"></i><i class="hm-p3"></i>
+      <span>+3%</span>
+    </div>
+  </div>
+  {% if hm.svg %}
+    <div class="heatmap-wrap" style="aspect-ratio:{{ hm.width }} / {{ hm.height }}">
+      {{ hm.svg|safe }}
+      <div class="heatmap-card" hidden></div>
+    </div>
+    <p class="dim heatmap-note">
+      {{ hm.label }} · tile size is market cap, colour is the move from
+      {{ hm.meta.prev }} to {{ hm.meta.date }} close.
+      Showing {{ hm.meta.shown }} of {{ hm.meta.total }} members{% if hm.meta.missing %}; not yet
+      covered: <span class="mono">{{ hm.meta.missing[:12]|join(' ') }}{% if hm.meta.missing|length > 12 %} +{{ hm.meta.missing|length - 12 }} more{% endif %}</span>{% endif %}.
+      <a href="/markets/{{ hm.slug }}">Full {{ hm.label }} view →</a>
+    </p>
+  {% else %}
+    <div class="panel dim">No heatmap yet — index membership or prices haven't been loaded.
+      Run <code>python -m screener.cli indexes</code>.</div>
+  {% endif %}
+</div>

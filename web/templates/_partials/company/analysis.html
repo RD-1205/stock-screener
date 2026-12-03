@@ -1,0 +1,195 @@
+{#
+  The Analysis section: one price-target scale with every firm's target on
+  it, consensus over time, and each firm's latest call. Hovering a firm's
+  row lights its dot on the scale and the other way round (app.js,
+  [data-pt-firm]). Consensus: Finnhub monthly counts. Firms and targets:
+  Yahoo Finance, each firm's latest action in the last 12 months.
+#}
+{% if d.error %}
+  <div class="panel dim">Analyst data unavailable right now.</div>
+{% elif not d.latest and not d.targets and not d.firms %}
+  <div class="panel dim">No analyst coverage published for {{ ticker }}.</div>
+{% else %}
+{% set s = d.scale %}
+<div class="pt-panel panel" data-pt>
+  <div class="pt-head">
+    <div>
+      <div class="dim an-k">12-month price target</div>
+      {% if d.targets %}
+        <div class="pt-now">Now <strong class="mono">{{ d.targets.current|usd }}</strong>
+          {% if s and s.upside is not none %}
+            · average target <strong class="mono">{{ d.targets.mean|usd }}</strong>
+            <span class="chg-pill {{ 'up' if s.upside >= 0 else 'down' }}">{{ '%+.1f'|format(s.upside) }}% {{ 'upside' if s.upside >= 0 else 'downside' }}</span>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+    {% if d.firms %}
+    <ul class="pt-legend">
+      <li><span class="pt-key rt-buy"></span>Buy</li>
+      <li><span class="pt-key rt-hold"></span>Hold</li>
+      <li><span class="pt-key rt-sell"></span>Sell</li>
+      <li><span class="pt-key pt-key-now"></span>Now</li>
+      <li><span class="pt-key pt-key-avg"></span>Average</li>
+    </ul>
+    {% endif %}
+  </div>
+
+  {% if d.stats %}
+  <div class="pt-stats">
+    {% for st in d.stats %}
+      <div class="pt-stat pt-stat-{{ st.key }}">
+        <span class="dim an-k">{{ st.label }}</span>
+        <span class="mono pt-stat-v">{{ st.val|usd }}</span>
+        {% if st.vs is not none %}
+          <span class="pt-stat-vs {{ 'up' if st.vs >= 0 else 'down' }}">{{ '%+.1f'|format(st.vs) }}% vs now</span>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if s %}
+  {% set lane_h = 14 %}
+  <div class="pt-scale" style="--dots-h: {{ s.lanes * lane_h + 4 }}px">
+    {# price gridlines and a dashed line at today's price run up through the
+       dots: right of it means a target above today's price #}
+    <div class="pt-grid" aria-hidden="true">
+      {% for t in s.ticks %}<span style="left: {{ t.pct }}%"></span>{% endfor %}
+      {% if s.current is not none %}<span class="pt-grid-now" style="left: {{ s.current }}%"></span>{% endif %}
+    </div>
+    {# firm targets, lifted into lanes where they'd overlap #}
+    <div class="pt-dots">
+      {% for dt in s.dots %}
+        <button type="button" class="pt-dot rt-{{ dt.bucket or 'none' }}" data-pt-firm="{{ dt.i }}"
+                style="left: {{ dt.pct }}%; bottom: {{ dt.lane * lane_h }}px"
+                data-tip="{{ dt.firm }} · {{ dt.grade or 'n/a' }} · ${{ '{:,.0f}'.format(dt.target) }}"
+                aria-label="{{ dt.firm }}: {{ dt.grade or 'no rating' }}, target ${{ '{:,.0f}'.format(dt.target) }}"></button>
+      {% endfor %}
+    </div>
+    <div class="pt-track">
+      <span class="pt-range" style="left: {{ s.low }}%; width: {{ s.high - s.low }}%"
+            title="Lowest to highest target"></span>
+      {% if s.gap %}
+        <span class="pt-gap {{ 'up' if s.upside >= 0 else 'down' }}" style="left: {{ s.gap[0] }}%; width: {{ s.gap[1] - s.gap[0] }}%"></span>
+      {% endif %}
+      {% if s.median is not none %}
+        <span class="pt-tick pt-median" style="left: {{ s.median }}%" title="Median target {{ d.targets.median|usd }}"></span>
+      {% endif %}
+      <span class="pt-tick pt-mean" style="left: {{ s.mean }}%" title="Average target {{ d.targets.mean|usd }}"></span>
+      {% if s.current is not none %}
+        <span class="pt-cur" style="left: {{ s.current }}%" title="Now {{ d.targets.current|usd }}"></span>
+      {% endif %}
+    </div>
+    {# labels under the track, each pinned to its spot. Edge ones anchor
+       inward so they never spill off; when Now and Avg sit close, Avg drops
+       a line so the two never overlap. #}
+    <div class="pt-flags">
+      {% if s.current is not none %}
+        {% set al = 'l' if s.current < 10 else ('r' if s.current > 90 else 'c') %}
+        <span class="pt-flag pt-flag-cur pt-a-{{ al }}" style="left: {{ s.current }}%">Now {{ d.targets.current|usd }}</span>
+      {% endif %}
+      {% set al = 'l' if s.mean < 10 else ('r' if s.mean > 90 else 'c') %}
+      {% set near = s.current is not none and (s.mean - s.current)|abs < 16 %}
+      <span class="pt-flag pt-flag-mean pt-a-{{ al }}{{ ' pt-drop' if near }}" style="left: {{ s.mean }}%">Avg {{ d.targets.mean|usd }}</span>
+      {% for key, pos, val in [('Low', s.low, d.targets.low), ('High', s.high, d.targets.high)] %}
+        {% set clear = (s.current is none or (pos - s.current)|abs > 13) and (pos - s.mean)|abs > 13 %}
+        {% if clear %}
+          <span class="pt-flag pt-flag-end pt-a-{{ 'l' if pos < 10 else ('r' if pos > 90 else 'c') }}" style="left: {{ pos }}%">{{ key }} {{ val|usd }}</span>
+        {% endif %}
+      {% endfor %}
+    </div>
+    <div class="pt-axis" aria-hidden="true">
+      {% for t in s.ticks %}<span style="left: {{ t.pct }}%">{{ t.label }}</span>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="analyst-grid">
+  <div class="panel">
+    <div class="an-head">
+      <div>
+        <div class="dim an-k">Consensus</div>
+        {% if d.label %}
+          <div class="an-label an-{{ d.label|lower|replace(' ', '-') }}">{{ d.label }}</div>
+          <div class="dim an-sub">{{ d.total }} analysts · {{ d.latest.period[:7] }}</div>
+        {% else %}<div class="dim">No ratings</div>{% endif %}
+      </div>
+      {% if d.latest %}
+      <ul class="an-counts">
+        {% for k, label in d.ratings %}
+          <li><span class="rt-dot rt-{{ k }}"></span>{{ label }} <strong class="mono">{{ d.latest[k] }}</strong></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+    {{ d.ratings_svg|safe }}
+  </div>
+  <div class="panel">
+    <div class="dim an-k">Firm calls, last 12 months</div>
+    {% set n = d.firms|length %}
+    {% if n %}
+      <div class="an-calls">
+        {% for k, label in [('buy', 'Buy'), ('hold', 'Hold'), ('sell', 'Sell')] %}
+          <div class="an-call">
+            <span class="an-call-l"><span class="rt-dot rt-{{ k }}"></span>{{ label }}</span>
+            <span class="an-call-bar"><span class="rt-{{ k }}" style="width: {{ (d.calls[k] / n * 100)|round(1) }}%"></span></span>
+            <span class="an-call-n mono">{{ d.calls[k] }}</span>
+          </div>
+        {% endfor %}
+      </div>
+      <ul class="an-moves">
+        <li><strong class="mono up">{{ d.moves.up }}</strong> upgrades</li>
+        <li><strong class="mono down">{{ d.moves.down }}</strong> downgrades</li>
+        <li><strong class="mono up">{{ d.moves.raised }}</strong> targets raised</li>
+        <li><strong class="mono down">{{ d.moves.lowered }}</strong> targets lowered</li>
+      </ul>
+      <p class="dim an-sub">{{ n }} firms, each counted once at its latest call.</p>
+    {% else %}
+      <p class="dim">No firm-level calls published in the last year.</p>
+    {% endif %}
+  </div>
+</div>
+
+{% if d.firms %}
+<div class="panel an-firms" style="padding:0" data-an-firms>
+  <div class="table-scroll">
+    <table>
+      <thead><tr>
+        <th>Firm</th><th>Rating</th><th>Action</th><th>Price target</th><th>vs now</th><th>Date</th>
+      </tr></thead>
+      <tbody>
+        {% for f in d.firms %}
+          <tr data-pt-firm="{{ loop.index0 }}"{% if loop.index > 12 %} class="an-more" hidden{% endif %}>
+            <td>{{ f.firm }}</td>
+            <td><span class="an-grade an-grade-{{ f.bucket or 'none' }}">{{ f.grade or '—' }}</span></td>
+            <td class="dim">
+              {% if f.action in ('up', 'down') and f.from_grade %}
+                <span class="{{ f.action }}">{{ f.action_label }}</span> from {{ f.from_grade }}
+              {% else %}{{ f.action_label or '—' }}{% endif %}
+            </td>
+            <td class="mono">
+              {% if f.target %}
+                {{ f.target|usd }}
+                {% if f.target_move in ('up', 'down') %}
+                  <span class="an-was {{ f.target_move }}">{{ '▲' if f.target_move == 'up' else '▼' }} from {{ f.prior_target|usd }}</span>
+                {% endif %}
+              {% else %}—{% endif %}
+            </td>
+            <td class="mono {{ ('up' if f.vs_now >= 0 else 'down') if f.vs_now is not none }}">
+              {{ ('%+.1f'|format(f.vs_now) ~ '%') if f.vs_now is not none else '—' }}
+            </td>
+            <td class="dim mono">{{ f.date }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if d.firms|length > 12 %}
+    <button type="button" class="an-more-btn" data-an-more>Show all {{ d.firms|length }} firms</button>
+  {% endif %}
+</div>
+{% endif %}
+<p class="dim panel-foot">Consensus via Finnhub (monthly counts); firm calls and targets via Yahoo Finance. Analyst views, not ours, and not advice.</p>
+{% endif %}

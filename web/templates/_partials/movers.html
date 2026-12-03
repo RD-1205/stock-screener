@@ -1,0 +1,38 @@
+{% from "_partials/logo.html" import logo %}
+{# Gainers / losers / most active / most traded, switched client-side
+   ([data-tabs] in heatmap.js). movers = {gainers, losers, active, traded};
+   label = index name. "Most active" is shares; "Most traded" is dollars
+   (shares x close), shown in place of the price. #}
+<div class="panel movers" data-tabs>
+  <div class="tabs" role="tablist">
+    <button type="button" class="tab is-active" data-tab="gainers">Gainers</button>
+    <button type="button" class="tab" data-tab="losers">Losers</button>
+    <button type="button" class="tab" data-tab="active" title="Most shares traded">Most active</button>
+    <button type="button" class="tab" data-tab="traded" title="Most dollars traded: shares × price">Most traded</button>
+  </div>
+  {% for key in ['gainers', 'losers', 'active', 'traded'] %}
+    <table class="movers-table" data-pane="{{ key }}" {% if key != 'gainers' %}hidden{% endif %}>
+      <tbody>
+        {% for r in movers[key] %}
+          {% set chg = r['change_pct'] %}
+          <tr>
+            <td><a class="mono with-logo" href="/stocks/{{ r['ticker'] }}">{{ logo(r['ticker'], 18) }}{{ r['ticker'] }}</a></td>
+            <td class="movers-name">{{ r['name'] or '—' }}</td>
+            {% if key == 'traded' %}
+              <td class="mono num" title="Dollar volume">{{ render_cell(r['traded'], 'money') }}</td>
+            {% elif key == 'active' %}
+              <td class="mono num" title="Shares traded">{{ render_cell(r['volume'], 'count') }}</td>
+            {% else %}
+              <td class="mono num">{{ render_cell(r['price'], 'usd') }}</td>
+            {% endif %}
+            <td class="mono num"><span class="chg-pill {{ 'up' if (chg or 0) > 0 else ('down' if (chg or 0) < 0 else '') }}">
+              {% if chg is not none %}{{ '%+.2f'|format(chg) }}%{% else %}—{% endif %}</span></td>
+          </tr>
+        {% else %}
+          <tr><td class="dim">No priced members yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endfor %}
+  <p class="dim panel-foot">{{ label }} members we cover, by the last close we hold, not intraday.</p>
+</div>

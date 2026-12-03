@@ -1,0 +1,29 @@
+{# Home market news: picture cards in a sideways carousel -- four in view
+   on a wide screen, the rest a swipe, scroll or arrow away. Scroll-snap
+   does the sliding; app.js only wires the arrows. #}
+{% if not cards %}
+  <div class="panel dim">No market news right now.</div>
+{% else %}
+<div class="ncar" data-carousel>
+  <div class="ncar-track" tabindex="0" aria-label="Market headlines, scroll sideways for more">
+    {% for r in cards %}
+      <a class="ncar-card" href="{{ r.url }}" target="_blank" rel="noopener nofollow">
+        <div class="ncar-img">
+          {% if r.image %}<img src="{{ r.image|news_img }}" alt="" loading="lazy" decoding="async" data-fallback>{% endif %}
+          <span class="ncar-src-mark" aria-hidden="true">{{ (r.source or '?')[:1]|upper }}</span>
+        </div>
+        <div class="ncar-body">
+          <span class="ncar-title">{{ r.headline }}</span>
+          <span class="ncar-meta">{{ r.source }}{% if r.datetime %} · {{ r.datetime|ago }}{% endif %}</span>
+        </div>
+      </a>
+    {% endfor %}
+  </div>
+  <button type="button" class="ncar-btn prev" data-carousel-step="-1" aria-label="Earlier headlines" hidden>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
+  <button type="button" class="ncar-btn next" data-carousel-step="1" aria-label="More headlines">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5"/></svg></button>
+</div>
+<p class="dim panel-foot">{{ cards|length }} headlines, linking to the original publisher, via Finnhub.
+  <a href="/news">All news →</a></p>
+{% endif %}

@@ -1,0 +1,76 @@
+{% from "_partials/logo.html" import logo %}
+{# Results table. Used by /screener (and swapped in by /results) and by
+   /screens/{slug}, which passes no index/sector/view -- hence the defaults.
+   Every link here carries the full screen in its query string, so sorting
+   or switching view never drops a filter. #}
+{% set index = index|default('') %}{% set sector = sector|default('') %}
+{% set view = view|default('overview') %}
+{% set base = 'q=' ~ (q|urlencode) ~ '&as_of=' ~ as_of ~ '&limit=' ~ limit ~ '&index=' ~ index ~ '&sector=' ~ (sector|urlencode) %}
+
+{% if views is defined %}
+<div class="results-bar">
+  <div class="results-count" id="results-count" aria-live="polite">
+    {% if not error %}
+      <strong class="mono">{{ "{:,}".format(matched|default(rows|length)) }}</strong>
+      compan{{ 'y' if matched|default(rows|length) == 1 else 'ies' }} match
+      {%- if matched|default(0) > rows|length %}<span class="dim"> · showing the top {{ rows|length }}</span>{% endif %}
+    {% endif %}
+  </div>
+  <div class="tabs" role="tablist" aria-label="Columns">
+    {% for k, label in views %}
+      <button type="button" class="tab{% if k == view %} is-active{% endif %}" role="tab"
+              aria-selected="{{ 'true' if k == view else 'false' }}"
+              hx-get="/results?{{ base }}&order={{ order }}&dir={{ dir }}&view={{ k }}" hx-target="#results" hx-swap="innerHTML"
+              data-view="{{ k }}">{{ label }}</button>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+{% if error %}
+  <div class="err">{{ error }}</div>
+{% elif not rows %}
+  <div class="empty">No companies match this screen. Try loosening a filter.</div>
+{% else %}
+  <div class="panel table-scroll results-table" style="padding:0">
+  <table>
+    <thead>
+      <tr>
+        {% for key, label, kind in cols %}
+          {% if key in ('ticker', 'name') %}
+            <th>{{ label }}</th>
+          {% else %}
+            {% set nd = 'asc' if (order == key and dir == 'desc') else 'desc' %}
+            <th class="num">
+              <a href="#" hx-get="/results?{{ base }}&order={{ key }}&dir={{ nd }}&view={{ view }}" hx-target="#results"
+                 hx-swap="innerHTML" data-sort="{{ key }}" data-dir="{{ nd }}">
+                {{ label }}{% if order == key %} {{ '▼' if dir == 'desc' else '▲' }}{% endif %}
+              </a>
+            </th>
+          {% endif %}
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+        <tr class="row-link" data-href="/stocks/{{ r['ticker'] }}">
+          {% for key, label, kind in cols %}
+            {% if key == 'ticker' %}
+              <td><a class="mono with-logo" href="/stocks/{{ r['ticker'] }}">{{ logo(r['ticker'], 20) }}{{ r['ticker'] }}</a></td>
+            {% elif key == 'name' %}
+              <td class="results-name">{{ r['name'] or '—' }}</td>
+            {% else %}
+              <td class="num">{{ render_cell(r[key], kind) }}</td>
+            {% endif %}
+          {% endfor %}
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted" style="margin-top:12px;font-size:12px">
+    {%- if as_of %}As of <span class="pill">{{ as_of }}</span>
+      &middot; using only filings that existed on that date.{% else %}Latest filings and last close.{% endif %}
+    Click a row to open the company.
+  </p>
+{% endif %}

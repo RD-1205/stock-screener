@@ -1,0 +1,59 @@
+{# The home strip: three market cards, S&P 500 / Nasdaq / Dow unless the
+   visitor picked other indexes or tickers (kept in their browser, sent as
+   ?cards=). Loaded by HTMX from /partials/indexes and re-polled every
+   minute. Empty quotes -> the strip stays hidden rather than showing
+   invented numbers.
+
+   Two looks, chosen by STRIP_STYLE in web/routes/home.py:
+     stacked -- name and price on top, smooth chart along the bottom edge
+     classic -- figures on the left, small sparkline on the right #}
+{% if quotes %}
+  <div class="index-cards index-cards--{{ style }}" data-cards="{{ cards }}">
+  {% for q in quotes %}
+    {% set dir = 'up' if q.change > 0 else ('down' if q.change < 0 else 'flat') %}
+    {% set tag = 'a' if q.href else 'div' %}
+    <div class="index-slot">
+      <{{ tag }} class="index-card index-{{ dir }}{% if active and active == q.slug %} is-active{% endif %}"
+         {% if q.href %}href="{{ q.href }}"{% endif %} title="{{ q.title }}">
+      {% if style == 'stacked' %}
+        <div class="index-card-top">
+          <span class="index-card-name">{{ q.name }}</span>
+          <span class="index-card-last mono">{{ '{:,.2f}'.format(q.last) }}</span>
+        </div>
+        <div class="index-card-sub">
+          <span class="index-card-chg mono {{ dir }}">
+            {{ '{:+,.2f}'.format(q.change) }} ({{ '{:+.2f}'.format(q.pct) }}%)
+          </span>
+        </div>
+        {% if q.path %}
+          <svg class="index-area {{ dir }}" viewBox="0 0 200 44" preserveAspectRatio="none"
+               aria-hidden="true"><path class="fill" d="{{ q.path }} L200,44 L0,44 Z"/><path class="line" d="{{ q.path }}"/></svg>
+        {% endif %}
+      {% else %}
+        <div class="index-card-head">
+          <span class="index-card-name">{{ q.name }}</span>
+          <span class="index-card-session dim">{{ q.session }}</span>
+        </div>
+        <div class="index-card-body">
+          <div>
+            <div class="index-card-last mono">{{ '{:,.2f}'.format(q.last) }}</div>
+            <div class="index-card-chg mono {{ dir }}">
+              {{ '{:+,.2f}'.format(q.change) }}
+              ({{ '{:+.2f}'.format(q.pct) }}%)
+            </div>
+          </div>
+          {% if q.path %}
+            <svg class="index-spark {{ dir }}" viewBox="0 0 120 32" preserveAspectRatio="none"
+                 aria-hidden="true"><path d="{{ q.path }}"/></svg>
+          {% endif %}
+        </div>
+      {% endif %}
+      </{{ tag }}>
+      <button type="button" class="index-edit" data-card-slot="{{ q.slot }}"
+              aria-label="Change {{ q.name }} to another index or ticker" title="Change">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 5h9l-2.5-2.5M13 11H4l2.5 2.5"/></svg>
+      </button>
+    </div>
+  {% endfor %}
+  </div>
+{% endif %}

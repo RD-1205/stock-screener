@@ -1,0 +1,27 @@
+{# Earnings history: estimate vs actual per quarter, EPS or revenue. #}
+{% if d.error %}
+  <div class="panel dim">Earnings history unavailable right now.</div>
+{% elif not d.eps_svg and not d.rev_svg %}
+  <div class="panel dim">No earnings history published for {{ ticker }}.</div>
+{% else %}
+<div class="panel" data-tabs>
+  <div class="earn-head">
+    <div class="tabs" role="tablist">
+      {% if d.eps_svg %}<button type="button" class="tab is-active" data-tab="eps">EPS</button>{% endif %}
+      {% if d.rev_svg %}<button type="button" class="tab{% if not d.eps_svg %} is-active{% endif %}" data-tab="rev">Revenue</button>{% endif %}
+    </div>
+    <div class="ea-legend dim">
+      <span><i class="ea-key ea-key-est"></i>Estimate</span>
+      <span><i class="ea-key ea-key-beat"></i>Actual · beat</span>
+      <span><i class="ea-key ea-key-miss"></i>Actual · miss</span>
+      {% if d.beat_rate %}<span class="mono">Beat {{ d.beat_rate[0] }} of last {{ d.beat_rate[1] }}</span>{% endif %}
+    </div>
+  </div>
+  {% if d.eps_svg %}<div data-pane="eps">{{ d.eps_svg|safe }}
+    <p class="dim panel-foot">EPS by report date: consensus estimate vs reported, via Yahoo Finance. Hover a quarter for exact figures.</p></div>{% endif %}
+  {% if d.rev_svg %}<div data-pane="rev" {% if d.eps_svg %}hidden{% endif %}>{{ d.rev_svg|safe }}
+    <p class="dim panel-foot">Reported revenue per fiscal quarter from SEC filings. Past revenue consensus isn't
+      published free anywhere, so only the quarter in progress shows an estimate
+      {%- if d.rev_estimates %} ({% for r in d.rev_estimates[:2] %}{{ r.period|lower }} {{ r.avg|money }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}.</p></div>{% endif %}
+</div>
+{% endif %}

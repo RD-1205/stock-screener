@@ -1,0 +1,40 @@
+{# Event timeline, newest first: big price moves with the day's headline,
+   results, leadership/deal/admin filings (SEC 8-K) and product news. #}
+{% if d.error %}
+  <div class="panel dim">Timeline unavailable right now.</div>
+{% elif not d.events %}
+  <div class="panel dim">No major events in the last 12 months.</div>
+{% else %}
+{% set icons = {'move': '↕', 'results': '▤', 'leadership': '★', 'deal': '⇄', 'admin': '§', 'product': '◆'} %}
+{% set labels = {'move': 'Price move', 'results': 'Results', 'leadership': 'Leadership',
+                 'deal': 'Deal', 'admin': 'Governance', 'product': 'Product'} %}
+<div class="panel timeline-panel">
+  <ol class="timeline">
+    {% set months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'] %}
+    {% for e in d.events %}
+      {% set yr = e.date[:4] %}
+      {% if loop.first or loop.previtem.date[:4] != yr %}
+        <li class="tl-year" aria-label="{{ yr }}"><span>{{ yr }}</span></li>
+      {% endif %}
+      <li class="tl-item tl-{{ e.kind }}" data-kind="{{ e.kind }}">
+        <span class="tl-icon {{ 'up' if e.up == true else ('down' if e.up == false else '') }}" aria-hidden="true">{{ icons[e.kind] }}</span>
+        <div class="tl-body">
+          <div class="tl-top">
+            <span class="tl-date mono dim">{{ months[e.date[5:7]|int - 1] }} {{ e.date[8:10]|int }}</span>
+            <span class="tag tag-sector">{{ labels[e.kind] }}</span>
+          </div>
+          <div class="tl-title {{ 'up' if e.up == true and e.kind == 'move' else ('down' if e.up == false and e.kind == 'move' else '') }}">{{ e.title }}</div>
+          <div class="tl-detail">
+            {% if e.kind == 'move' and e.url %}<span class="dim">Why: </span>{% endif %}
+            {% if e.url %}<a href="{{ e.url }}" target="_blank" rel="noopener nofollow">{{ e.detail }}</a>{% else %}{{ e.detail }}{% endif %}
+            {% if e.source %}<span class="dim mono"> · {{ e.source }}</span>{% endif %}
+          </div>
+        </div>
+      </li>
+    {% endfor %}
+  </ol>
+</div>
+<p class="dim panel-foot">Last 12 months. Price moves: at least 5% and 2.5× this stock's usual daily move,
+  paired with the company's headline from that day or the day before — a likely cause, not a proven one.
+  Leadership, deals and governance from 8-K filings{% if not d.sec %} (needs SEC_USER_AGENT){% endif %}; product news from the last 30 days of headlines.</p>
+{% endif %}

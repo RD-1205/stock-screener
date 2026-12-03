@@ -1,0 +1,11 @@
+{# Company logo with a letter fallback. The letter sits underneath; the
+   image covers it once loaded and removes itself if it fails, so a dead
+   logo URL degrades to the letter rather than a broken-image icon.
+   Usage: {% from "_partials/logo.html" import logo %}{{ logo('AAPL', 20) }} #}
+{% macro logo(ticker, size=20) -%}
+  {%- set u = logo_url(ticker) -%}
+  <span class="logo" style="--logo-size:{{ size }}px" aria-hidden="true">
+    <span class="logo-letter">{{ (ticker or '?')[:1] }}</span>
+    {%- if u %}<img src="{{ u }}" alt="" loading="lazy" decoding="async" data-fallback>{% endif -%}
+  </span>
+{%- endmacro %}

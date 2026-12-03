@@ -1,0 +1,35 @@
+{# Market headlines for an index page: four picture cards, the rest as rows. #}
+{% if not cards %}
+  <div class="panel dim">No market news right now.</div>
+{% else %}
+<div class="cnews-cards">
+  {% for r in cards %}
+    <a class="cnews-card" href="{{ r.url }}" target="_blank" rel="noopener nofollow">
+      <div class="cnews-body">
+        <span class="cnews-title">{{ r.headline }}</span>
+        <span class="cnews-meta">
+          <span class="cnews-src" aria-hidden="true">{{ (r.source or '?')[:1]|upper }}</span>
+          <span>{{ r.source }}{% if r.datetime %} · {{ r.datetime|ago }}{% endif %}</span>
+        </span>
+      </div>
+      <div class="cnews-img">
+        {% if r.image %}<img src="{{ r.image|news_img }}" alt="" loading="lazy" decoding="async" data-fallback>{% endif %}
+      </div>
+    </a>
+  {% endfor %}
+</div>
+{% if rest %}
+<details class="panel cnews-more">
+  <summary>{{ rest|length }} more headlines</summary>
+  <div class="news-feed">
+    {% for r in rest %}
+      <a class="news-row" href="{{ r.url }}" target="_blank" rel="noopener nofollow">
+        <span class="news-headline">{{ r.headline }}</span>
+        <span class="dim mono news-meta">{{ r.source }}{% if r.datetime %} · {{ r.datetime|ago }}{% endif %}</span>
+      </a>
+    {% endfor %}
+  </div>
+</details>
+{% endif %}
+<p class="dim panel-foot">Headlines link to the original publisher, via Finnhub. <a href="/news">All news →</a></p>
+{% endif %}

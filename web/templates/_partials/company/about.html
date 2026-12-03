@@ -1,0 +1,41 @@
+{# About: description and the facts a reader orients by -- sector,
+   exchange, indexes, HQ, size, leadership. Yahoo + Finnhub, cached. #}
+{% if d.error %}
+  <div class="panel dim">Company profile unavailable right now.</div>
+{% elif not d.has_any %}
+  <div class="panel dim">No profile published for {{ ticker }} by our sources.</div>
+{% else %}
+<div class="about-grid">
+  <div class="panel about-text">
+    {% if d.summary %}
+      <p class="about-summary" data-clamp>{{ d.summary }}</p>
+      {% if d.summary|length > 420 %}
+        <button type="button" class="linklike about-more"
+                data-clamp-toggle>Read more</button>
+      {% endif %}
+    {% else %}
+      <p class="dim">No business description published.</p>
+    {% endif %}
+    {% if d.officers %}
+      <h4 class="about-h">Leadership</h4>
+      <ul class="about-officers">
+        {% for o in d.officers %}<li><strong title="{{ o.name }}">{{ o.name|person }}</strong><span class="dim">{{ o.title }}</span></li>{% endfor %}
+      </ul>
+    {% endif %}
+  </div>
+  <dl class="panel about-facts">
+    {% for label, value in [
+        ('Sector', d.sector), ('Industry', d.industry), ('Exchange', d.exchange),
+        ('Indexes', d.indexes|join(', ') if d.indexes else None),
+        ('Headquarters', d.hq),
+        ('Employees', '{:,}'.format(d.employees) if d.employees else None),
+        ('Listed since', d.ipo)] %}
+      {% if value %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endif %}
+    {% endfor %}
+    {% if d.website %}
+      <div><dt>Website</dt><dd><a href="{{ d.website }}" target="_blank" rel="noopener nofollow">{{ d.website|replace('https://','')|replace('http://','')|replace('www.','') }}</a></dd></div>
+    {% endif %}
+  </dl>
+</div>
+<p class="dim panel-foot">Description and profile via Yahoo Finance and Finnhub; sector is the S&amp;P/GICS classification where the company is in an index.</p>
+{% endif %}

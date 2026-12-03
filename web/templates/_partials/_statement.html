@@ -1,0 +1,21 @@
+{% from "_partials/fintable.html" import fintable %}
+{% from "_partials/states.html" import empty %}
+{#
+  Every statement in one table: the columns are the same years (or
+  quarters) throughout and the tabs pick which rows show. Rows carry
+  data-fin-view; the active tab lives on #financials (data-fin-tab), outside
+  this swapped panel, so Annual/Quarterly keeps the view you were on.
+#}
+{% if statement.periods %}
+  <div class="fin-tabs" role="tablist" aria-label="Financial view">
+    {% for key, title in statement.views %}
+      <button type="button" role="tab" data-fin-tab="{{ key }}"
+              aria-selected="{{ 'true' if loop.first else 'false' }}">{{ title }}</button>
+    {% endfor %}
+  </div>
+  {{ fintable(statement, "yoy", "Financials by period", breakdowns={"revenue": revenue_breakdown}) }}
+{% else %}
+  {{ empty("No financial history" if statement.period_type == 'FY' else "No data for this period type",
+           "Nothing has been normalized for this company yet." if statement.period_type == 'FY'
+           else "Quarterly figures need at least one 10-Q to have been ingested.") }}
+{% endif %}

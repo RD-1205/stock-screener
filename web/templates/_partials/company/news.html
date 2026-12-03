@@ -1,0 +1,40 @@
+{% from "_partials/logo.html" import logo %}
+{# This company's own news: four cards with images, the rest one click
+   away. Only stories filed under the ticker AND naming the company. #}
+{% if d.error %}
+  <div class="panel dim">News unavailable right now.</div>
+{% elif not d.rows %}
+  <div class="panel dim">{% if d.has_key %}No stories about {{ name }} in the last 30 days.{% else %}News needs FINNHUB_API_KEY.{% endif %}</div>
+{% else %}
+<div class="cnews-cards">
+  {% for r in d.cards %}
+    <a class="cnews-card" href="{{ r.url }}" target="_blank" rel="noopener nofollow">
+      <div class="cnews-body">
+        <span class="cnews-title">{{ r.headline }}</span>
+        <span class="cnews-meta">
+          <span class="cnews-src" aria-hidden="true">{{ (r.source or '?')[:1]|upper }}</span>
+          <span>{{ r.source }}{% if r.datetime %} · {{ r.datetime|ago }}{% endif %}</span>
+        </span>
+      </div>
+      <div class="cnews-img">
+        <span class="cnews-fallback">{{ logo(ticker, 40) }}</span>
+        {% if r.image %}<img src="{{ r.image|news_img }}" alt="" loading="lazy" decoding="async" data-fallback>{% endif %}
+      </div>
+    </a>
+  {% endfor %}
+</div>
+{% if d.rest %}
+<details class="panel cnews-more">
+  <summary>{{ d.rest|length }} more stories from the last 30 days</summary>
+  <div class="news-feed">
+    {% for r in d.rest %}
+      <a class="news-row" href="{{ r.url }}" target="_blank" rel="noopener nofollow">
+        <span class="news-headline">{{ r.headline }}</span>
+        <span class="dim mono news-meta">{{ r.source }}{% if r.datetime %} · {{ r.datetime.strftime('%b %d, %H:%M') }}{% endif %}</span>
+      </a>
+    {% endfor %}
+  </div>
+</details>
+{% endif %}
+<p class="dim panel-foot">Headlines link to the original publisher, via Finnhub. <a href="/news?ticker={{ ticker }}">{{ ticker }} on the News tab →</a></p>
+{% endif %}

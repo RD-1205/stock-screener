@@ -1,0 +1,258 @@
+{% extends "base.html" %}
+{% from "_partials/states.html" import empty, partial %}
+{% from "_partials/fintable.html" import fintable %}
+{% from "_partials/logo.html" import logo %}
+{% block title %}{{ c['ticker'] }} — {{ c['name'] }} share price and financials{% endblock %}
+{% block description %}{{ c['name'] }} ({{ c['ticker'] }}) share price, financials with YoY growth, ratio history and peers, from SEC EDGAR filings.{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='js/chart.js') }}?v={{ static_version('js/chart.js') }}" defer></script>
+<script src="{{ url_for('static', path='js/heatmap.js') }}?v={{ static_version('js/heatmap.js') }}" defer></script>{% endblock %}
+
+{% block content %}
+
+<div class="company-title">
+  {{ logo(c['ticker'], 48) }}
+  <div>
+    <div class="row" style="align-items:baseline;gap:var(--sp-3)">
+      <h1 style="font-size:var(--fs-2xl);margin:0">{{ c['ticker'] }}</h1>
+      <span class="muted" style="font-size:var(--fs-lg)">{{ c['name'] }}</span>
+    </div>
+  </div>
+</div>
+<p class="sub" style="margin-bottom:var(--sp-3)">
+  {{ c['sic_description'] or 'Industry not classified' }} ·
+  CIK {{ '%010d' % c['cik'] }} ·
+  <a href="https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={{ '%010d' % c['cik'] }}&type=10-K"
+     target="_blank" rel="noopener nofollow">filings on EDGAR</a>
+</p>
+
+{% if quote %}
+  {# Price, change and when it traded. app.js (data-live-quote) re-asks
+     /api/quote every minute while the tab is visible. #}
+  <div class="row live-quote" data-live-quote="{{ c['ticker'] }}"
+       style="align-items:baseline;gap:var(--sp-3);margin-bottom:var(--sp-3)">
+    <span class="mono" data-q-price style="font-size:var(--fs-3xl);line-height:1">{{ render_cell(quote.price, 'usd') }}</span>
+    <span class="mono {{ ('up' if quote.change_pct >= 0 else 'down') if quote.change_pct is not none }}" data-q-change style="font-size:var(--fs-lg)">
+      {% if quote.change_pct is not none %}
+        {{ '▲' if quote.change_pct >= 0 else '▼' }}
+        {{ render_cell(quote.change|abs, 'usd') }}
+        ({{ '%.2f'|format(quote.change_pct|abs) }}%)
+      {% endif %}
+    </span>
+    <span class="pill q-stamp" data-q-stamp>
+      <span class="q-dot{{ ' is-live' if quote.label == 'Near real-time' }}" aria-hidden="true"></span>
+      <span data-q-label>{{ quote.label }}</span> ·
+      <span data-q-time>{{ quote.ts|et_stamp if quote.ts else quote.as_of }}</span>
+    </span>
+  </div>
+{% endif %}
+
+{# Section index first, then the at-a-glance rail, which sits directly on the chart. #}
+<nav class="subnav" aria-label="Sections" data-page-tabs>
+  <a href="#overview">Overview</a>
+  <a href="#financials">Financials</a>
+  <a href="#shareholding">Shareholding</a>
+  <a href="#analysis">Analysis</a>
+</nav>
+
+{# ---- Four tabs, one showing at a time: Overview (chart down to news),
+   Financials, Shareholding, Analysis. The URL hash names the tab
+   (#financials), so links, reloads and Back land on the right one; base.html
+   reads it before first paint so the page doesn't flash Overview first.
+   Shareholding and Analysis load when their tab is first opened. ---- #}
+<div id="overview" class="page-group">
+
+{# ---- at a glance. One dense rail, no cards. ---- #}
+<div class="keystats">
+  {% for k, label, kind in [
+      ('market_cap','Mkt cap','money'), ('pe','P/E','num'), ('pb','P/B','num'),
+      ('eps_ttm','EPS','usd'), ('ps','P/S','num'), ('roe','ROE','pct'),
+      ('debt_to_equity','D/E','num'), ('net_margin','Net margin','pct'),
+      ('revenue_ttm','Revenue TTM','money')] %}
+    <div class="keystat">
+      <span class="k">{{ label }}</span>
+      <span class="v {{ 'dim' if c[k] is none }}">{{ render_cell(c[k], kind) }}</span>
+    </div>
+  {% endfor %}
+</div>
+
+<section id="chart">
+{% if has_prices %}
+  <div class="panel chart-panel" data-chart="{{ c['ticker'] }}">
+    <div class="chart-legend" data-chart-legend>
+      <span class="chart-legend-price" data-legend-price></span>
+      <span class="chart-legend-change" data-legend-change></span>
+      <span class="chart-legend-date" data-legend-date></span>
+      <span class="dim mono chart-legend-status" data-chart-status hidden></span>
+    </div>
+    <div class="chart-canvas" data-chart-canvas></div>
+    <div class="range-tabs" role="group" aria-label="Chart range">
+      {% for r, lbl in [('1d','1D'),('5d','5D'),('1m','1M'),('6m','6M'),('ytd','YTD'),('1y','1Y'),('5y','5Y'),('max','MAX')] %}
+        <button class="range-tab" type="button" data-range="{{ r }}"
+                aria-pressed="{{ 'true' if r == '1y' else 'false' }}">{{ lbl }}</button>
+      {% endfor %}
+    </div>
+  </div>
+{% else %}
+  {{ empty("No price history yet",
+           "Run the price ingest to populate this chart: python -m screener.cli prices",
+           "/methodology", "How the data works") }}
+{% endif %}
+</section>
+
+{# Sections below load on scroll (HTMX "revealed"): each comes from a
+   different outside source, so one slow or down source never holds up the
+   page or the others. See screener/companypage.py. #}
+<section id="about" class="lazy-section">
+  <h2>About</h2>
+  <div hx-get="/stocks/{{ c['ticker'] }}/panel/about" hx-trigger="revealed" hx-swap="outerHTML">
+    <div class="panel lazy-loading dim">Loading about…</div>
+  </div>
+</section>
+
+<section id="analysts" class="lazy-section">
+  <h2>Analyst consensus</h2>
+  <div hx-get="/stocks/{{ c['ticker'] }}/panel/analysts" hx-trigger="revealed" hx-swap="outerHTML">
+    <div class="panel lazy-loading dim">Loading analyst consensus…</div>
+  </div>
+</section>
+
+<section id="earnings" class="lazy-section">
+  <h2>Earnings history</h2>
+  <div hx-get="/stocks/{{ c['ticker'] }}/panel/earnings" hx-trigger="revealed" hx-swap="outerHTML">
+    <div class="panel lazy-loading dim">Loading earnings history…</div>
+  </div>
+</section>
+
+<section id="timeline" class="lazy-section">
+  <h2>Timeline</h2>
+  <div hx-get="/stocks/{{ c['ticker'] }}/panel/timeline" hx-trigger="revealed" hx-swap="outerHTML">
+    <div class="panel lazy-loading dim">Loading timeline…</div>
+  </div>
+</section>
+
+<section id="company-news" class="lazy-section">
+  <h2>News</h2>
+  <div hx-get="/stocks/{{ c['ticker'] }}/panel/news" hx-trigger="revealed" hx-swap="outerHTML">
+    <div class="panel lazy-loading dim">Loading news…</div>
+  </div>
+</section>
+
+</div>{# /overview #}
+
+<div id="financials" class="page-group">
+<section id="statements" class="major" data-fin-show="key">
+  <div class="row" style="justify-content:space-between;align-items:baseline">
+    <h2 class="major-h" style="margin-bottom:var(--sp-2)">Financials</h2>
+    <div class="seg-toggle" role="group" aria-label="Reporting period">
+      <button type="button" aria-pressed="true"
+              hx-get="/stocks/{{ c['ticker'] }}/statement?period=FY"
+              hx-target="#statement" hx-swap="innerHTML"
+              data-press-group>Annual</button>
+      <button type="button" aria-pressed="false"
+              hx-get="/stocks/{{ c['ticker'] }}/statement?period=Q"
+              hx-target="#statement" hx-swap="innerHTML"
+              data-press-group>Quarterly</button>
+    </div>
+  </div>
+  {# How the table below is shown. Saved in this browser (fin.* in
+     localStorage, applied before first paint by base.html); once accounts
+     exist the same two keys follow the user. #}
+  <div class="fin-view">
+    <button type="button" class="fin-switch" data-fin-growth-toggle role="switch" aria-checked="true">
+      <span class="fin-switch-track" aria-hidden="true"><span class="fin-switch-thumb"></span></span>Change %
+    </button>
+    <button type="button" class="fin-order" data-fin-order-toggle aria-label="Column order">
+      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2 5h10m0 0-3-3m3 3-3 3M14 11H4m0 0 3-3m-3 3 3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span data-fin-order-label>Newest first</span>
+    </button>
+  </div>
+  <p class="dim fin-growth-note" style="font-size:var(--fs-sm);margin-bottom:var(--sp-3)">
+    Balance-sheet figures are as of each period's end. Growth under each
+    figure is year on year.
+    {% if statement.period_type == 'Q' %}Quarters compare to the same quarter a
+    year earlier, so seasonality doesn't distort the number.{% endif %}
+  </p>
+  <div class="panel" style="padding:0" id="statement">
+    {% include "_partials/_statement.html" %}
+  </div>
+</section>
+
+{% if revenue_chart %}
+<section class="sub-section">
+  <h3 class="sub-h">Revenue by fiscal year</h3>
+  <div class="panel">
+    {{ revenue_chart|safe }}
+    <p class="dim" data-chart-caption style="font-size:var(--fs-sm);margin:var(--sp-2) 0 0">
+      Click, tap, or tab to a bar for the exact figure.
+    </p>
+  </div>
+</section>
+{% endif %}
+
+<section id="provenance" class="sub-section">
+  <h3 class="sub-h">Data sources</h3>
+  <div class="panel">
+    <p class="muted" style="margin-top:0;font-size:var(--fs-sm)">
+      Which raw us-gaap tag each metric resolved from. Companies tag the same
+      concept differently, so every normalized figure keeps an audit trail back
+      to the filing. A dash anywhere on this page means the value could not be
+      computed honestly — not that it is zero.
+    </p>
+    <div class="row" style="gap:var(--sp-1)">
+      {% for s in sources %}
+        <span class="pill">{{ s['metric'] }} &larr; {{ s['source_concept'] }}</span>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+</div>{# /financials #}
+
+<div id="shareholding" class="page-group">
+<section id="holders" class="lazy-section major">
+  <h2 class="major-h">Shareholding</h2>
+  <div hx-get="/stocks/{{ c['ticker'] }}/panel/holders" hx-trigger="tab-shown once" hx-swap="outerHTML">
+    <div class="panel lazy-loading dim">Loading shareholding…</div>
+  </div>
+</section>
+
+</div>{# /shareholding #}
+
+<div id="analysis" class="page-group">
+<section id="analysis-detail" class="lazy-section major">
+  <h2 class="major-h">Analysis</h2>
+  <div hx-get="/stocks/{{ c['ticker'] }}/panel/analysis" hx-trigger="tab-shown once" hx-swap="outerHTML">
+    <div class="panel lazy-loading dim">Loading analyst detail…</div>
+  </div>
+</section>
+
+{% if peers %}
+<section id="peers" class="sub-section">
+  <h3 class="sub-h">Peers</h3>
+  <p class="dim" style="font-size:var(--fs-sm);margin-bottom:var(--sp-3)">
+    Same SIC industry as reported on the filing, closest by market cap.
+  </p>
+  <div class="panel table-scroll" style="padding:0">
+    <table>
+      <thead><tr><th>Ticker</th><th>Company</th><th>Mkt cap</th><th>P/E</th>
+                 <th>P/B</th><th>ROE</th><th>Net margin</th><th>Rev CAGR</th></tr></thead>
+      <tbody>
+        {% for p in peers %}
+          <tr>
+            <td><a href="/stocks/{{ p['ticker'] }}">{{ p['ticker'] }}</a></td>
+            <td>{{ p['name'] or '—' }}</td>
+            <td>{{ render_cell(p['market_cap'], 'money') }}</td>
+            <td>{{ render_cell(p['pe'], 'num') }}</td>
+            <td>{{ render_cell(p['pb'], 'num') }}</td>
+            <td>{{ render_cell(p['roe'], 'pct') }}</td>
+            <td>{{ render_cell(p['net_margin'], 'pct') }}</td>
+            <td>{{ render_cell(p['revenue_cagr_3y'], 'pct') }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+</div>{# /analysis #}
+{% endblock %}

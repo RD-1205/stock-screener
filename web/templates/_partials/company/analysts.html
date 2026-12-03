@@ -1,0 +1,44 @@
+{# Overview's small analyst card: the consensus at a glance. The full
+   picture -- every firm, every target -- is the Analysis section
+   (_partials/company/analysis.html). #}
+{% if d.error %}
+  <div class="panel dim">Analyst data unavailable right now.</div>
+{% elif not d.latest and not d.targets %}
+  <div class="panel dim">No analyst coverage published for {{ ticker }}.</div>
+{% else %}
+<div class="panel an-card">
+  <div class="an-card-main">
+    <div class="dim an-k">Consensus</div>
+    {% if d.label %}
+      <div class="an-label an-{{ d.label|lower|replace(' ', '-') }}">{{ d.label }}</div>
+      <div class="dim an-sub">{{ d.total }} analysts · {{ d.latest.period[:7] }}</div>
+    {% else %}<div class="dim">No ratings</div>{% endif %}
+  </div>
+  {% if d.latest and d.total %}
+  <div class="an-card-mix">
+    <div class="an-mixbar" role="img" aria-label="Rating mix">
+      {% for k, label in d.ratings %}{% if d.latest[k] %}
+        <span class="rt-{{ k }}" style="flex: {{ d.latest[k] }}" title="{{ d.latest[k] }} {{ label }}"></span>
+      {% endif %}{% endfor %}
+    </div>
+    <ul class="an-mixkey">
+      {% for k, label in d.ratings %}
+        <li><span class="rt-dot rt-{{ k }}"></span>{{ label }} <strong class="mono">{{ d.latest[k] }}</strong></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+  {% if d.targets %}
+  <div class="an-card-target">
+    <div class="dim an-k">Avg 12-month target</div>
+    <div class="an-card-px">
+      <span class="mono">{{ d.targets.mean|usd }}</span>
+      {% if d.upside is not none %}
+        <span class="chg-pill {{ 'up' if d.upside >= 0 else 'down' }}">{{ '%+.1f'|format(d.upside) }}%</span>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+  <a class="an-card-link" href="#analysis">Full analysis <span aria-hidden="true">→</span></a>
+</div>
+{% endif %}

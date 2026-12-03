@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% from "_partials/logo.html" import logo %}
+{% from "_partials/states.html" import empty %}
+
+{% block content %}
+{#
+  Home: index strip -> heatmap -> movers / earnings / mood -> headlines.
+  Every block is real data and hides or says so when its source is down --
+  no placeholder numbers anywhere.
+#}
+
+<section class="home-hero">
+  <div>
+    <h1>Screen the market as it actually was</h1>
+    <p class="sub">US fundamentals parsed straight from SEC filings, filing dates
+      kept, so any screen replays against a past date.
+      {% if total %}<span class="mono">{{ "{:,}".format(total) }}</span> companies covered.{% endif %}</p>
+  </div>
+  <form action="/search" method="get" role="search" class="home-search">
+    <input type="search" name="q" data-search-input autocomplete="off"
+           placeholder="Search a company or ticker — Apple, AAPL…" aria-label="Search companies">
+    <button type="submit">Search</button>
+  </form>
+</section>
+
+<div class="index-strip-wrap">
+  <section class="index-strip" hx-get="/partials/indexes" hx-trigger="load, every 60s"
+           hx-swap="innerHTML" aria-label="Markets you follow"></section>
+  {# One picker for whichever card is being changed; outside the strip so
+     the minute's refresh can't close it mid-search. Filled by app.js. #}
+  <div class="index-picker" role="dialog" aria-label="Choose an index or ticker" hidden>
+    <input type="search" class="index-picker-q" autocomplete="off" spellcheck="false"
+           placeholder="Index or ticker — Russell, NVDA…" aria-label="Search an index or ticker">
+    <ul class="index-picker-list" role="listbox"></ul>
+    <button type="button" class="index-picker-reset">Reset all three to S&amp;P 500, Nasdaq, Dow</button>
+  </div>
+</div>
+
+<section class="home-section">
+  <div class="section-title"><h2>Market map</h2></div>
+  {% set hm = heatmap %}
+  {% include "_partials/heatmap.html" %}
+</section>
+
+<section class="home-grid">
+  <div>
+    <div class="section-title"><h2>S&amp;P 500 movers</h2>
+      <a class="dim" href="/stocks?index=sp500">All →</a></div>
+    {% set label = 'S&P 500' %}
+    {% include "_partials/movers.html" %}
+  </div>
+
+  <div>
+    <div class="section-title"><h2>Earnings today</h2></div>
+    <div class="panel earnings-card">
+      {% if earnings %}
+        <ul class="earnings-list">
+          {% for e in earnings %}
+            <li>
+              <a class="mono with-logo" href="/stocks/{{ e.symbol }}">{{ logo(e.symbol, 18) }}{{ e.symbol }}</a>
+              <span class="earnings-name">{{ e.name }}</span>
+              {% if e.reported and e.eps_est is not none %}
+                {% set beat = e.eps >= e.eps_est %}
+                <span class="chg-pill {{ 'up' if beat else 'down' }}"
+                      title="EPS {{ e.eps }} vs {{ e.eps_est }} estimate">{{ 'Beat' if beat else 'Miss' }}</span>
+              {% elif e.reported %}
+                <span class="chg-pill">Reported</span>
+              {% else %}
+                <span class="dim earnings-when">{{ {'bmo': 'Before open', 'amc': 'After close'}.get(e.hour, 'Today') }}</span>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="dim" style="margin:0">No covered company reports today.</p>
+      {% endif %}
+      <p class="dim panel-foot">Schedule and EPS via Finnhub.</p>
+    </div>
+  </div>
+
+  <div>
+    <div class="section-title"><h2>Market mood</h2>
+      {% if mood %}<span class="dim mono" style="font-size:var(--fs-xs)">{{ mood.date }}</span>{% endif %}</div>
+    {% if mood %}
+      <div class="panel mood-card">
+        {{ mood_svg|safe }}
+        <div class="mood-readout">
+          <span class="mono">{{ '%.0f'|format(mood.composite) }}</span>
+          <div>{{ mood.zone_label }}</div>
+        </div>
+        <p id="mood-zone-caption" class="dim" data-default-label="{{ mood.zone_label }}"
+           data-default-desc="{{ zone_description(mood.zone_slug) }}">
+          <strong>{{ mood.zone_label }}</strong> — {{ zone_description(mood.zone_slug) }}</p>
+        <p class="dim panel-foot">
+          {{ mood.components.available_of_7 }} of 7 CNN-style components, from
+          {{ mood.universe_size }} priced companies. <a href="/methodology#mood">How →</a></p>
+      </div>
+    {% else %}
+      <div class="panel dim">Not computed yet.</div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="home-section">
+  <div class="section-title"><h2>Market news</h2></div>
+  <div hx-get="/partials/home-news" hx-trigger="load" hx-swap="outerHTML">
+    <div class="panel lazy-loading dim">Loading market news…</div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/heatmap.js') }}?v={{ static_version('js/heatmap.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% from "_partials/logo.html" import logo %}
+{% block content %}
+{#
+  News tab: one stream of market headlines, company headlines and earnings,
+  every row tagged with the companies and sectors it is about. All filters
+  are plain links (query parameters), so every view is shareable and works
+  without JavaScript.
+#}
+{% macro q(v=view, s=sector, t=ticker) -%}
+  /news?view={{ v }}{% if s %}&sector={{ s|urlencode }}{% endif %}{% if t %}&ticker={{ t|urlencode }}{% endif %}
+{%- endmacro %}
+
+<div class="news-head">
+  <div>
+    <h1>News</h1>
+    <p class="sub">Market and company headlines with the companies they name,
+      plus earnings as they're reported.</p>
+  </div>
+  <form method="get" action="/news" class="news-ticker-form" role="search">
+    <input type="hidden" name="view" value="{{ view }}">
+    {% if sector %}<input type="hidden" name="sector" value="{{ sector }}">{% endif %}
+    <input type="search" name="ticker" value="{{ ticker }}" placeholder="Filter by ticker — AAPL"
+           aria-label="Filter by ticker" autocomplete="off" maxlength="10">
+    <button type="submit">Filter</button>
+  </form>
+</div>
+
+<nav class="tabs" aria-label="News views">
+  {% for v, label in views %}
+    <a class="tab{% if v == view %} is-active{% endif %}" href="{{ q(v=v) }}"
+       {% if v == view %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+
+{% if sectors %}
+<div class="chip-row" aria-label="Sector filter">
+  <a class="chip{% if not sector %} is-active{% endif %}" href="{{ q(s='') }}">All sectors</a>
+  {% for s in sectors %}
+    <a class="chip{% if s == sector %} is-active{% endif %}" href="{{ q(s=s) }}">{{ s }}</a>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if ticker or sector %}
+  <p class="dim news-filters">
+    Showing
+    {% if ticker %}<span class="tag tag-ticker">{{ ticker }}</span>{% endif %}
+    {% if sector %}<span class="tag tag-sector">{{ sector }}</span>{% endif %}
+    <a href="{{ q(s='', t='') }}">Clear filters</a>
+  </p>
+{% endif %}
+
+{% if rows %}
+  <div class="panel news-feed">
+    {% set ns = namespace(day=None) %}
+    {% for r in rows %}
+      {% set d = r.datetime.strftime('%A, %b %d') if r.datetime else '' %}
+      {% if d != ns.day %}
+        {% set ns.day = d %}
+        <div class="news-day">{{ d }}</div>
+      {% endif %}
+      <article class="news-item news-{{ r.kind }}">
+        {# Lead visual: the company's logo when the story is about one, so a
+           column of headlines scans by company at a glance. #}
+        <div class="news-lead">
+          {% if r.tags %}{{ logo(r.tags[0].ticker, 36) }}{% else %}<span class="news-lead-src" aria-hidden="true" title="{{ r.source }}">{{ (r.source or '·')[:1] }}</span>{% endif %}
+        </div>
+        <div class="news-item-main">
+          {% if r.kind == 'earnings' %}
+            <span class="news-badge {{ 'up' if r.beat else ('down' if r.beat == false else '') }}">
+              {% if r.beat == true %}Beat{% elif r.beat == false %}Miss{% elif r.reported %}Reported{% else %}Upcoming{% endif %}
+            </span>
+            <a class="news-title" href="{{ r.url }}">{{ r.headline }}</a>
+            {% if r.detail %}<div class="news-detail mono">{{ r.detail }}</div>{% endif %}
+          {% else %}
+            <a class="news-title" href="{{ r.url }}" target="_blank" rel="noopener nofollow">{{ r.headline }}</a>
+          {% endif %}
+          <div class="news-tags">
+            {% for c in r.tags %}
+              <a class="tag tag-ticker with-logo" href="{{ q(t=c.ticker, s='') }}" title="{{ c.display or c.name }} — news">{{ logo(c.ticker, 14) }}{{ c.ticker }}</a>
+            {% endfor %}
+            {% for s in r.sectors %}
+              {% if s in sectors %}
+                <a class="tag tag-sector" href="{{ q(s=s, t='') }}">{{ s }}</a>
+              {% else %}
+                <span class="tag tag-sector">{{ s }}</span>
+              {% endif %}
+            {% endfor %}
+          </div>
+        </div>
+        <div class="news-item-side">
+          {% if r.image %}
+            <a class="news-thumb" href="{{ r.url }}" target="_blank" rel="noopener nofollow" tabindex="-1" aria-hidden="true">
+              <img src="{{ r.image|news_img }}" alt="" loading="lazy" decoding="async"
+                   data-fallback="parent"></a>
+          {% endif %}
+          <div class="news-item-meta dim mono">
+            {% if r.kind == 'earnings' %}{{ r.ticker }}{% else %}{{ r.source }}{% endif %}
+            {% if r.datetime and r.kind != 'earnings' %}<br>{{ r.datetime.strftime('%H:%M UTC') }}{% endif %}
+          </div>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+  <p class="dim panel-foot">
+    Headlines link out to the original source; earnings schedule, EPS and revenue via Finnhub.
+    Tags are the companies a headline names that we cover — matched conservatively, so a
+    story can go untagged but shouldn't be tagged wrong. <a href="/methodology#news">How this works →</a>
+  </p>
+{% elif not has_key %}
+  <div class="panel dim">No news feed configured. Set <code>FINNHUB_API_KEY</code> to enable it.</div>
+{% else %}
+  <div class="panel dim">Nothing matches these filters right now.
+    <a href="{{ q(v='all', s='', t='') }}">Show all news</a></div>
+{% endif %}
+{% endblock %}

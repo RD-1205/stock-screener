@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% from "_partials/logo.html" import logo %}
+{% block title %}{{ title }} ({{ symbol }}) — level, chart, sectors and movers{% endblock %}
+{% block description %}{{ title }} level and chart, returns, sector moves, heatmap of its members, top movers and market news.{% endblock %}
+{% block content %}
+<nav class="tabs tabs-page" aria-label="Indexes">
+  {% for s, l in heatmaps.items() %}
+    <a class="tab{% if s == slug %} is-active{% endif %}" href="/markets/{{ s }}"
+       {% if s == slug %}aria-current="page"{% endif %}>{{ l }}</a>
+  {% endfor %}
+</nav>
+
+{# Header: same shape as a company's -- name, symbol, level, day move. #}
+<div class="company-title">
+  <span class="logo index-badge" style="--logo-size:48px" aria-hidden="true"><span class="logo-letter">{{ {'sp500': '500', 'nasdaq100': 'N', 'dow30': '30'}[slug] }}</span></span>
+  <div>
+    <div class="row" style="align-items:baseline;gap:var(--sp-3)">
+      <h1 style="font-size:var(--fs-2xl);margin:0">{{ title }}</h1>
+      <span class="muted mono" style="font-size:var(--fs-lg)">{{ symbol }}</span>
+    </div>
+  </div>
+</div>
+{% set q = quote or stats %}
+{% if q %}
+  {% set pct = q.pct %}
+  <div class="row" style="align-items:baseline;gap:var(--sp-3);margin:var(--sp-2) 0 var(--sp-3)">
+    <span class="mono" style="font-size:var(--fs-3xl);line-height:1">{{ '{:,.2f}'.format(q.last) }}</span>
+    {% if pct is not none %}
+      <span class="mono {{ 'up' if pct >= 0 else 'down' }}" style="font-size:var(--fs-lg)">
+        {{ '▲' if pct >= 0 else '▼' }} {{ '{:,.2f}'.format(q.change|abs) }} ({{ '%.2f'|format(pct|abs) }}%)
+      </span>
+    {% endif %}
+    <span class="pill">{% if quote %}Live, may be delayed · {{ quote.session }}{% else %}At close · {{ stats.last_date }}{% endif %}</span>
+  </div>
+{% endif %}
+
+<nav class="subnav" aria-label="Sections">
+  <a href="#chart">Chart</a>
+  <a href="#about">About</a>
+  <a href="#sectors">Sectors</a>
+  <a href="#heatmap">Heatmap</a>
+  <a href="#movers">Movers</a>
+  <a href="#market-news">News</a>
+</nav>
+
+{% if stats %}
+<div class="keystats">
+  {% for label, val, kind in [
+      ('Prev close', stats.prev, 'lvl'), ('52-wk low', stats.lo52, 'lvl'), ('52-wk high', stats.hi52, 'lvl'),
+      ('YTD', stats.ytd, 'ret'), ('1 year', stats.y1, 'ret'), ('5 years', stats.y5, 'ret'),
+      ('Record high', stats.ath, 'lvl'), ('From record', stats.off_ath, 'ret')] %}
+    <div class="keystat">
+      <span class="k">{{ label }}</span>
+      {% if val is none %}<span class="v dim">—</span>
+      {% elif kind == 'ret' %}<span class="v {{ 'up' if val >= 0 else 'down' }}">{{ '%+.2f'|format(val) }}%</span>
+      {% else %}<span class="v">{{ '{:,.2f}'.format(val) }}</span>{% endif %}
+    </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<section id="chart">
+{% if has_prices %}
+  <div class="panel chart-panel" data-chart="{{ symbol }}" data-chart-currency="">
+    <div class="chart-legend" data-chart-legend>
+      <span class="chart-legend-price" data-legend-price></span>
+      <span class="chart-legend-change" data-legend-change></span>
+      <span class="chart-legend-date" data-legend-date></span>
+      <span class="dim mono chart-legend-status" data-chart-status hidden></span>
+    </div>
+    <div class="chart-canvas" data-chart-canvas></div>
+    <div class="range-tabs" role="group" aria-label="Chart range">
+      {% for r, lbl in [('1d','1D'),('5d','5D'),('1m','1M'),('6m','6M'),('ytd','YTD'),('1y','1Y'),('5y','5Y'),('max','MAX')] %}
+        <button class="range-tab" type="button" data-range="{{ r }}"
+                aria-pressed="{{ 'true' if r == '1y' else 'false' }}">{{ lbl }}</button>
+      {% endfor %}
+    </div>
+  </div>
+{% else %}
+  <div class="panel dim">No index history stored yet: it arrives with the next nightly refresh.</div>
+{% endif %}
+</section>
+
+<section id="about" class="lazy-section">
+  <h2>About</h2>
+  <div class="panel">
+    <p style="margin:0">{{ about }}</p>
+    {% if stats %}<p class="dim" style="margin:var(--sp-2) 0 0;font-size:var(--fs-sm)">Record high {{ '{:,.2f}'.format(stats.ath) }} on {{ stats.ath_date }} · history since {{ stats.since[:4] }}{% if breadth[0] or breadth[1] %} · today {{ breadth[0] }} members up, {{ breadth[1] }} down{% endif %}</p>{% endif %}
+  </div>
+</section>
+
+{% if sectors %}
+<section id="sectors" class="lazy-section">
+  <h2>Sectors today</h2>
+  <div class="panel">
+    <table class="movers-table sector-table">
+      <thead><tr><th>Sector</th><th>Weight</th><th class="num">Move</th><th class="num">Up / down</th></tr></thead>
+      <tbody>
+        {% for s in sectors %}
+          <tr>
+            <td>{{ s.sector }}</td>
+            <td class="sector-weight"><span class="sector-bar"><span style="width:{{ '%.1f'|format(s.weight) }}%"></span></span><span class="mono dim">{{ '%.1f'|format(s.weight) }}%</span></td>
+            <td class="mono num"><span class="chg-pill {{ 'up' if s.pct > 0 else ('down' if s.pct < 0 else '') }}">{{ '%+.2f'|format(s.pct) }}%</span></td>
+            <td class="mono num dim"><span class="up">{{ s.up }}</span> / <span class="down">{{ s.down }}</span></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="dim panel-foot">Members we cover, weighted by market cap; moves are the last full session.</p>
+</section>
+{% endif %}
+
+<section id="heatmap" class="home-section lazy-section">
+  {# One index per page here: the page tabs above do the switching. #}
+  {% set heatmaps = {slug: label} %}
+  {% include "_partials/heatmap.html" %}
+</section>
+
+<section id="movers" class="home-grid home-grid-2 lazy-section">
+  {% for key, title in [('gainers', 'Top gainers'), ('losers', 'Top losers')] %}
+    <div>
+      <div class="section-title"><h2>{{ title }}</h2></div>
+      <div class="panel">
+        <table class="movers-table">
+          <tbody>
+            {% for r in movers[key] %}
+              {% set chg = r['change_pct'] %}
+              <tr>
+                <td><a class="mono with-logo" href="/stocks/{{ r['ticker'] }}">{{ logo(r['ticker'], 18) }}{{ r['ticker'] }}</a></td>
+                <td class="movers-name">{{ r['name'] or '—' }}</td>
+                <td class="mono num">{{ render_cell(r['price'], 'usd') }}</td>
+                <td class="mono num"><span class="chg-pill {{ 'up' if (chg or 0) > 0 else ('down' if (chg or 0) < 0 else '') }}">
+                  {% if chg is not none %}{{ '%+.2f'|format(chg) }}%{% else %}—{% endif %}</span></td>
+              </tr>
+            {% else %}
+              <tr><td class="dim">No priced members yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% endfor %}
+</section>
+<p class="dim panel-foot"><a href="/stocks?index={{ slug }}">Every {{ label }} member we cover, sortable →</a></p>
+
+<section id="market-news" class="lazy-section">
+  <h2>Market news</h2>
+  <div hx-get="/partials/market-news" hx-trigger="revealed" hx-swap="outerHTML">
+    <div class="panel lazy-loading dim">Loading market news…</div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='js/chart.js') }}?v={{ static_version('js/chart.js') }}" defer></script>
+<script src="{{ url_for('static', path='js/heatmap.js') }}?v={{ static_version('js/heatmap.js') }}" defer></script>
+{% endblock %}

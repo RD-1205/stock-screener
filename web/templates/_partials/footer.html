@@ -1,0 +1,109 @@
+{#
+  The footer is doing real work, not decoration. It is the main way search
+  engines discover the company pages and every generated list, so the link
+  columns below are load-bearing (see docs/SITEMAP.md §6). It also carries
+  what a public site owes its readers: where each kind of data comes from,
+  how fresh it is, and that none of it is advice.
+
+  Contact appears only when CONTACT_EMAIL is set -- a mailto to nowhere is
+  worse than none.
+#}
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-top">
+
+      <div class="footer-brand">
+        <a class="footer-logo" href="/">{{ site_name }}<span aria-hidden="true">.</span></a>
+        <p class="footer-pitch">
+          US stocks read straight from SEC filings: a screener that replays any
+          date, ten years of financials, who owns what, and every analyst's call
+          in one place.
+        </p>
+        {% set fresh = data_freshness() %}
+        {% if fresh.prices_through or fresh.running %}
+          <p class="footer-fresh mono" data-freshness>
+            <span class="footer-dot{{ ' is-running' if fresh.running }}" aria-hidden="true"></span>
+            {% if fresh.prices_through %}Prices through {{ fresh.prices_through }}{% endif %}
+            {% if fresh.running %}{{ ' · ' if fresh.prices_through }}updating{% if fresh.step %} ({{ fresh.step }}){% endif %}…{% endif %}
+            {% if fresh.filings_checked %}<br>SEC filings checked {{ fresh.filings_checked[:16]|replace('T', ' ') }} UTC{% endif %}
+          </p>
+        {% endif %}
+      </div>
+
+      <nav class="footer-cols" aria-label="Footer">
+        <div>
+          <h3>Explore</h3>
+          <ul>
+            <li><a href="/screener">Screener</a></li>
+            <li><a href="/stocks">All companies</a></li>
+            <li><a href="/screens">Ready-made screens</a></li>
+            <li><a href="/lists">Lists</a></li>
+            <li><a href="/news">Market news</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h3>Markets</h3>
+          <ul>
+            <li><a href="/markets/sp500">S&amp;P 500</a></li>
+            <li><a href="/markets/nasdaq100">Nasdaq</a></li>
+            <li><a href="/markets/dow30">Dow Jones</a></li>
+            <li><a href="/stocks?sort=traded">Most traded</a></li>
+            <li><a href="/stocks?sort=gainers">Top gainers</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-popular">
+          <h3>Popular stocks</h3>
+          <ul>
+            {% for t in footer_tickers() %}
+              <li><a href="/stocks/{{ t }}">{{ t }}</a></li>
+            {% else %}
+              <li class="dim">No companies ingested yet</li>
+            {% endfor %}
+          </ul>
+        </div>
+
+        <div>
+          <h3>Data</h3>
+          <ul>
+            <li><a href="/methodology">Methodology</a></li>
+            <li><a href="/coverage">Coverage</a></li>
+            <li><a href="/about">About</a></li>
+            {% if not production %}<li><a href="/api/docs">API docs</a></li>{% endif %}
+            {# RSS link goes back here once /feed.rss exists -- it needs the R1
+               filing-news feed, which isn't built yet. #}
+          </ul>
+        </div>
+
+        <div>
+          <h3>Legal</h3>
+          <ul>
+            <li><a href="/terms">Terms</a></li>
+            <li><a href="/privacy">Privacy</a></li>
+            <li><a href="/disclaimer">Disclaimer</a></li>
+            {% if contact_email %}<li><a href="mailto:{{ contact_email }}">Contact</a></li>{% endif %}
+          </ul>
+        </div>
+      </nav>
+    </div>
+
+    {# Where each kind of figure comes from: the credit every provider asks
+       for, and the first thing a reader checks when two sites disagree. #}
+    <dl class="footer-sources">
+      <div><dt>Financials &amp; filings</dt><dd><a href="https://www.sec.gov/edgar" rel="noopener" target="_blank">SEC EDGAR</a></dd></div>
+      <div><dt>Quotes</dt><dd>Near real-time, refreshed every minute</dd></div>
+      <div><dt>News &amp; consensus</dt><dd><a href="https://finnhub.io" rel="noopener" target="_blank">Finnhub</a></dd></div>
+      <div><dt>Analyst targets &amp; ownership</dt><dd><a href="https://finance.yahoo.com" rel="noopener" target="_blank">Yahoo Finance</a></dd></div>
+    </dl>
+
+    <div class="footer-bottom">
+      <p class="disclaimer">
+        <strong>Not investment advice.</strong> Figures are parsed automatically
+        and may contain errors; analyst ratings are third-party views. Check the
+        original filing before acting on anything here.
+      </p>
+      <span class="footer-copy">© {{ year }} {{ site_name }}</span>
+    </div>
+  </div>
+</footer>

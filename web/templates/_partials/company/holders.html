@@ -1,0 +1,100 @@
+{# Shareholding: ownership split on top, then expandable holder lists. #}
+{% if d.error %}
+  <div class="panel dim">Shareholding unavailable right now.</div>
+{% elif d.none %}
+  <div class="panel dim">No shareholding data published for {{ ticker }}.</div>
+{% else %}
+<div class="panel">
+  {% if d.split %}
+  <div class="own-charts" data-own>
+    <div class="own-chart">
+      {{ d.split_svg|safe }}
+      <div class="own-legend">
+        {% for label, pct, cls in d.split %}
+          <div {% if cls == 'inst' and d.sub %}class="own-drill-row" data-own-drill="inst" tabindex="0" role="button"{% endif %}>
+            <span class="rt-dot pie-{{ cls }}"></span>{{ label }}<strong class="mono">{{ '%.1f'|format(pct) }}%</strong>
+            {% if cls == 'inst' and d.sub %}<span class="dim own-hint">breakdown ›</span>{% endif %}
+          </div>
+        {% endfor %}
+        {% if d.count %}<div class="dim">{{ '{:,}'.format(d.count|int) }} institutions hold shares</div>{% endif %}
+      </div>
+    </div>
+    {% if d.sub %}
+    <div class="own-chart own-sub" data-own-sub hidden>
+      {{ d.sub_svg|safe }}
+      <div class="own-legend own-legend-sub">
+        <div class="own-sub-title">Institutions, by holder <span class="dim">(% of all shares)</span></div>
+        {% for label, pct, cls in d.sub %}
+          <div><span class="rt-dot pie-{{ cls }}"></span><span class="own-name">{{ label }}</span><strong class="mono">{{ '%.2f'|format(pct) }}%</strong></div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+
+{% set tabs = [] %}
+{% if d.institutions %}{% set _ = tabs.append(('institutions', 'Institutions')) %}{% endif %}
+{% if d.funds %}{% set _ = tabs.append(('funds', 'Funds & ETFs')) %}{% endif %}
+{% if d.insiders %}{% set _ = tabs.append(('insiders', 'Insiders')) %}{% endif %}
+{% if tabs %}
+{% set dots = {} %}{% for label, pct, cls in (d.sub or []) %}{% set _ = dots.update({label: cls}) %}{% endfor %}
+<div class="panel holders" data-holders>
+  <div class="holders-head">
+    <h3>Top holders</h3>
+    <div class="seg-toggle" aria-label="Holder type">
+      {% for key, label in tabs %}
+        <button type="button" data-press-group data-holder-tab="{{ key }}"
+                aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ label }} <span class="holders-n">{{ d[key]|length }}</span></button>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% for key, label in tabs %}
+  {% set rows = d[key] %}
+  <div class="holders-pane" data-holder-pane="{{ key }}" {% if not loop.first %}hidden{% endif %}>
+    <div class="holders-scroll">
+    {% if key == 'insiders' %}
+      <table class="movers-table holders-table">
+        <thead><tr><th>Name</th><th>Position</th><th class="num">Shares held</th><th class="num">Latest transaction</th></tr></thead>
+        <tbody>
+          {% for r in rows %}
+            <tr {% if loop.index > 5 %}class="holders-more"{% endif %}>
+              <td class="holders-name" title="{{ r.holder }}">{{ r.holder|person(true) }}</td>
+              <td class="dim">{{ r.title or '—' }}</td>
+              <td class="mono num">{{ r.shares|qty }}</td>
+              <td class="num dim">{{ r.last or '—' }}{% if r.date %} <span class="mono">· {{ r.date }}</span>{% endif %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      {% set top = rows|map(attribute='pct')|reject('none')|max if rows|map(attribute='pct')|reject('none')|list else 0 %}
+      <table class="movers-table holders-table">
+        <thead><tr><th>Holder</th><th class="num">% of shares</th><th class="num">Shares</th><th class="num">Value</th><th class="num">Change</th></tr></thead>
+        <tbody>
+          {% for r in rows %}
+            <tr {% if loop.index > 5 %}class="holders-more"{% endif %}>
+              <td class="holders-name">{% if key == 'institutions' %}<span class="rt-dot pie-{{ dots.get(r.holder, 'subo') }}"></span>{% endif %}{{ r.holder }}</td>
+              <td class="mono num">{% if r.pct is not none %}<span class="holders-bar"><i style="width: {{ (100 * r.pct / top)|round(1) if top else 0 }}%"></i></span>{{ '%.2f'|format(r.pct) }}%{% else %}—{% endif %}</td>
+              <td class="mono num">{{ r.shares|qty }}</td>
+              <td class="mono num">{{ r.value|money }}</td>
+              <td class="mono num">{% if r.change is not none %}<span class="{{ 'up' if r.change > 0 else ('down' if r.change < 0 else 'dim') }}">{{ '%+.1f'|format(r.change) }}%</span>{% else %}—{% endif %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+    </div>
+    <div class="holders-foot">
+      {% set dates = rows|map(attribute='date')|reject('none')|unique|list %}
+      <span class="dim">{% if key == 'insiders' %}Shares held directly, from Form 4 filings{% elif dates|length == 1 %}Positions as of {{ dates[0] }}, from 13F filings{% elif dates %}Latest positions {{ dates|max }}, from 13F filings{% endif %}</span>
+      {% if rows|length > 5 %}<button type="button" class="link-btn" data-holders-more data-n="{{ rows|length }}">Show all {{ rows|length }}</button>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<p class="dim panel-foot">From 13F and insider filings, via Yahoo Finance. "Retail &amp; other" is what
+  institutions and insiders don't hold. US filings have no foreign/domestic split to show.</p>
+{% endif %}

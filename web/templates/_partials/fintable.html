@@ -1,0 +1,103 @@
+{#
+  One financial table: metrics down the side, periods across the top.
+
+  Growth renders inside the value cell rather than in its own column -- a
+  separate column doubles the table width for a derived number, and at ten
+  periods that pushes the whole thing off screen.
+#}
+{#
+  breakdowns: {metric: [view, ...]} from screener/segments.breakdown. A row
+  with one gets an expand arrow; opening it shows a small switch between
+  the views (by product / type, by region) and one line per item with its
+  share of the total. Collapsed by default.
+#}
+{% macro fintable(data, growth="yoy", caption="", breakdowns={}) %}
+  {% if data.periods %}
+    {# Switching between breakdown views must not move anything: size the
+       label column for the longest breakdown label up front (longer ones
+       wrap), and pad every view to the same number of rows. #}
+    {% set ns = namespace(w=0) %}
+    {% for vs in (breakdowns or {}).values() %}{% for v in vs or [] %}{% for l in v.rows %}
+      {% if l.label|length > ns.w %}{% set ns.w = l.label|length %}{% endif %}
+    {% endfor %}{% endfor %}{% endfor %}
+    {# with views, only one view's rows show at a time: size for all of them,
+       so switching views can't move the year columns either #}
+    {% if data.views %}{% for row in data.rows %}
+      {% if row.label|length > ns.w %}{% set ns.w = row.label|length %}{% endif %}
+    {% endfor %}{% endif %}
+    <div class="table-scroll">
+      {# with breakdowns, a fixed layout sizes columns from the header row only,
+         so switching between views can never move them #}
+      <table class="fin-table"{% if ns.w %} style="table-layout: fixed; min-width: calc({{ [ns.w, 32]|min }}ch + 72px + {{ data.period_labels|length }} * 11ch)"{% endif %}>
+        {% if caption %}<caption class="sr-only">{{ caption }}</caption>{% endif %}
+        <thead>
+          <tr>
+            <th scope="col"{% if ns.w %} style="width: calc({{ [ns.w, 32]|min }}ch + 72px); min-width: calc({{ [ns.w, 32]|min }}ch + 72px)"{% endif %}>Metric</th>
+            {% for p in data.period_labels %}
+              {# equal year columns, so a view's narrower figures can't shift them #}
+              <th scope="col"{% if ns.w %} style="width: {{ (100 / data.period_labels|length)|round(2) }}%"{% endif %}>{{ p }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in data.rows %}
+            {% set views = (breakdowns or {}).get(row.metric) or [] %}
+            {% set bid = 'bd-' ~ (row.view ~ '-' if row.view else '') ~ row.metric %}
+            {% set vattr = (' data-fin-view="' ~ row.view ~ '"')|safe if row.view else '' %}
+            <tr {% if views %}class="fin-has-bd"{% endif %}{{ vattr }}>
+              <th scope="row" style="font-weight:var(--fw-normal)">
+                {% if views %}
+                  <button type="button" class="fin-expand" data-fin-expand="{{ bid }}" aria-expanded="false"
+                          title="Break {{ row.label|lower }} down">
+                    <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{{ row.label }}
+                  </button>
+                {% else %}{{ row.label }}{% endif %}
+              </th>
+              {% for v in row.vals %}
+                {% set g = row[growth][loop.index0] if growth and row[growth] else none %}
+                <td>
+                  {{ render_cell(v, row.kind) }}
+                  {% if g is not none %}
+                    <span class="g {{ 'up' if g > 0.05 else ('down' if g < -0.05 else 'flat') }}">
+                      {{ '+' if g > 0 else '' }}{{ '%.1f'|format(g) }}%
+                    </span>
+                  {% endif %}
+                </td>
+              {% endfor %}
+            </tr>
+            {% if views %}
+              <tr class="fin-bd-switch" data-bd="{{ bid }}"{{ vattr }} hidden>
+                <th colspan="{{ data.period_labels|length + 1 }}">
+                  <span class="fin-bd-tabs">
+                    {% for v in views %}
+                      <button type="button" data-bd-view="{{ v.key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ v.title }}</button>
+                    {% endfor %}
+                  </span>
+                  <span class="fin-bd-note">Share of {{ row.label|lower }} under each figure{% for v in views if not v.complete %}{% if loop.first %} · some lines don't add up to the total: the company reports only these{% endif %}{% endfor %}</span>
+                </th>
+              </tr>
+              {% set most = views|map(attribute='rows')|map('length')|max %}
+              {% for v in views %}
+                {% for line in v.rows %}
+                  <tr class="fin-bd-row" data-bd="{{ bid }}" data-bd-of="{{ v.key }}"{{ vattr }} hidden>
+                    <th scope="row">{{ line.label }}</th>
+                    {% for val in line.vals %}
+                      {% set sh = line.shares[loop.index0] %}
+                      <td>{{ render_cell(val, row.kind) }}{% if sh is not none %}<span class="fin-share">{{ '%.0f'|format(sh) if sh >= 10 else '%.1f'|format(sh) }}%</span>{% endif %}</td>
+                    {% endfor %}
+                  </tr>
+                {% endfor %}
+                {% for _ in range(most - v.rows|length) %}
+                  <tr class="fin-bd-row fin-bd-pad" data-bd="{{ bid }}" data-bd-of="{{ v.key }}"{{ vattr }} aria-hidden="true" hidden>
+                    <th></th>
+                    {% for _ in data.period_labels %}<td>&nbsp;<span class="fin-share">&nbsp;</span></td>{% endfor %}
+                  </tr>
+                {% endfor %}
+              {% endfor %}
+            {% endif %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+{% endmacro %}
