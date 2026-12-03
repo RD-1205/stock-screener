@@ -1,0 +1,29 @@
+{# Overview's small earnings card: the latest result and the next date at
+   a glance. Everything else is the Earnings tab (earnings.html). #}
+{% if d.error %}
+  <div class="panel dim">Earnings unavailable right now.</div>
+{% elif not d.latest and not d.upcoming %}
+  <div class="panel dim">No earnings published for {{ ticker }}.</div>
+{% else %}
+{% set l = d.latest %}
+<a class="panel er-card" href="#earnings">
+  {% if l %}
+  <div>
+    <div class="dim er-k">Latest · {{ l.date|et_date }}</div>
+    <div class="er-card-line">
+      {% if l.beat is not none %}<span class="chg-pill {{ 'up' if l.beat else 'down' }}">{{ 'Beat' if l.beat else 'Missed' }}</span>{% endif %}
+      {% if l.eps is not none %}<span class="mono">EPS ${{ '%.2f'|format(l.eps) }}</span>
+        {% if l.eps_surprise is not none %}<span class="mono dim">{{ '%+.1f%%'|format(l.eps_surprise) }}</span>{% endif %}{% endif %}
+      {% if l.rev is not none %}<span class="mono">Rev {{ l.rev|money }}</span>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+  {% if d.upcoming %}
+  <div>
+    <div class="dim er-k">Next report</div>
+    <div class="er-card-line mono">{{ d.upcoming.date|et_date }}{% if d.upcoming.days <= 1 %} · {{ 'today' if d.upcoming.days == 0 else 'tomorrow' }}{% endif %}</div>
+  </div>
+  {% endif %}
+  <span class="er-card-more">Earnings →</span>
+</a>
+{% endif %}

@@ -947,8 +947,12 @@ html { scroll-behavior: smooth; }
 .chg-pill.down { color: var(--down); background: var(--down-bg); }
 
 .earnings-list { list-style: none; margin: 0; padding: 0; }
-.earnings-list li { display: grid; grid-template-columns: 82px 1fr auto; gap: var(--sp-2);
-  align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border-subtle); font-size: var(--fs-md); }
+.earnings-list li { border-bottom: 1px solid var(--border-subtle); font-size: var(--fs-md); }
+.earnings-row { display: grid; grid-template-columns: 82px 1fr auto; gap: var(--sp-2);
+  align-items: center; padding: 6px var(--sp-1); margin: 0 calc(-1 * var(--sp-1)); color: inherit;
+  border-radius: var(--radius-sm); }
+.earnings-row:hover { background: var(--surface-2, var(--border-subtle)); text-decoration: none; }
+.earnings-row .with-logo { color: var(--accent); }
 .earnings-list li:last-child { border-bottom: none; }
 .earnings-name { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .earnings-when { font-size: var(--fs-xs); }
@@ -1376,6 +1380,7 @@ a.tag:hover { text-decoration: none; border-color: var(--accent-border); }
 html:not([data-page-tab]) #overview.page-group,
 [data-page-tab="overview"] #overview.page-group,
 [data-page-tab="financials"] #financials.page-group,
+[data-page-tab="earnings"] #earnings.page-group,
 [data-page-tab="shareholding"] #shareholding.page-group,
 [data-page-tab="analysis"] #analysis.page-group { display: block; }
 .page-group > .major:first-child, .page-group > section:first-child { margin-top: var(--sp-4); }
@@ -1524,3 +1529,40 @@ html:not([data-page-tab]) #overview.page-group,
 @keyframes q-flash { from { background: var(--surface-2); } to { background: transparent; } }
 .live-quote.q-flash [data-q-price] { animation: q-flash 1s ease-out; border-radius: 4px; }
 [data-tape-time] { color: var(--text-3); font-size: var(--fs-2xs); }
+
+/* ---- Earnings tab (company page) */
+.er-top { display: grid; grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr); gap: var(--sp-4);
+  align-items: start; }
+.er-top > :only-child { grid-column: 1 / -1; }
+/* Next report first: it takes the narrow left column, Latest stays wide */
+.er-top-next { grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); }
+@media (max-width: 760px) { .er-top, .er-top-next { grid-template-columns: 1fr; } }
+.er-k { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: var(--tracking-wide); }
+.er-new { display: inline-block; margin-left: var(--sp-1); padding: 0 6px; border-radius: var(--radius-sm);
+  background: var(--accent-bg, var(--up-bg)); color: var(--accent, var(--up)); text-transform: none;
+  letter-spacing: 0; font-weight: var(--fw-bold); }
+.er-title { font-size: var(--fs-xl); color: var(--text-1); font-weight: var(--fw-bold); margin-top: 2px; }
+.er-sub { font-size: var(--fs-sm); }
+.er-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3);
+  flex-wrap: wrap; }
+.er-badge { min-width: 0; padding: 2px var(--sp-3); font-size: var(--fs-sm); }
+.er-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--sp-3) var(--sp-5);
+  margin: var(--sp-4) 0 0; }
+.er-figs > div { min-width: 0; }
+.er-figs dt { font-size: var(--fs-xs); color: var(--text-2); text-transform: uppercase;
+  letter-spacing: var(--tracking-wide); }
+.er-figs dd { margin: 2px 0 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--sp-2); }
+.er-figs-sm { grid-template-columns: 1fr; gap: var(--sp-2); }
+.er-actual { font-size: var(--fs-lg); color: var(--text-1); }
+.er-est { font-size: var(--fs-sm); }
+.er-note { font-size: var(--fs-sm); margin: var(--sp-3) 0 0; }
+.er-links { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-4);
+  font-size: var(--fs-sm); }
+.er-table td, .er-table th { white-space: nowrap; }
+/* Overview's small earnings card: the whole card opens the tab */
+a.er-card { display: flex; align-items: center; gap: var(--sp-6, 32px); flex-wrap: wrap; color: inherit; }
+a.er-card:hover { text-decoration: none; border-color: var(--accent-border); }
+.er-card-line { display: flex; align-items: center; gap: var(--sp-2); margin-top: 4px; font-size: var(--fs-md, 15px); }
+.er-card-line .chg-pill { min-width: 0; font-size: var(--fs-xs); }
+.er-card-more { margin-left: auto; font-size: var(--fs-sm); white-space: nowrap; color: var(--accent);
+  padding: var(--sp-1) var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius-sm); }

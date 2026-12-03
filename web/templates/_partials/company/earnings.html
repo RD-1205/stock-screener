@@ -1,27 +1,160 @@
-{# Earnings history: estimate vs actual per quarter, EPS or revenue. #}
+{# The Earnings tab: the latest result with as much of it as is known, the
+   stock's reaction, the press release and stories about it, the next date,
+   then the estimate-vs-actual history. Built in companypage.earnings(). #}
+{% macro vs(actual, est, surprise, money=false) -%}
+  <span class="mono er-actual">{{ actual|money if money else '$%.2f'|format(actual) }}</span>
+  {%- if est is not none %}
+    <span class="dim er-est">vs {{ est|money if money else '$%.2f'|format(est) }} est</span>
+    {%- if surprise is not none %}
+      <span class="mono {{ 'up' if surprise >= 0 else 'down' }}">{{ '%+.1f%%'|format(surprise) }}</span>
+    {%- endif %}
+  {%- endif %}
+{%- endmacro %}
+
 {% if d.error %}
-  <div class="panel dim">Earnings history unavailable right now.</div>
-{% elif not d.eps_svg and not d.rev_svg %}
-  <div class="panel dim">No earnings history published for {{ ticker }}.</div>
+  <div class="panel dim">Earnings unavailable right now.</div>
+{% elif not d.latest and not d.upcoming and not d.table %}
+  <div class="panel dim">No earnings published for {{ ticker }}.</div>
 {% else %}
-<div class="panel" data-tabs>
-  <div class="earn-head">
-    <div class="tabs" role="tablist">
-      {% if d.eps_svg %}<button type="button" class="tab is-active" data-tab="eps">EPS</button>{% endif %}
-      {% if d.rev_svg %}<button type="button" class="tab{% if not d.eps_svg %} is-active{% endif %}" data-tab="rev">Revenue</button>{% endif %}
+
+{% set l = d.latest %}
+{# Latest results and Next report: whichever is nearer in time comes first. #}
+{% set latest_box %}
+  {% if l %}
+  <div class="panel er-latest">
+    <div class="er-head">
+      <div>
+        <div class="dim er-k">Latest results{% if l.days_ago <= 3 %} <span class="er-new">New</span>{% endif %}</div>
+        <div class="er-title">{{ l.date|et_date }}</div>
+        <div class="dim er-sub">
+          {%- if l.days_ago == 0 %}Today{% elif l.days_ago == 1 %}Yesterday{% else %}{{ l.days_ago }} days ago{% endif %}
+          {%- if l.hour %}, {{ l.hour }}{% endif %}
+          {%- if l.fq %} · {{ l.fq }}{% endif %}
+          {%- if l.sec_q %} · quarter ended {{ l.sec_q.period_end|et_date }}{% endif %}</div>
+      </div>
+      {% if l.beat is not none %}
+        <span class="chg-pill er-badge {{ 'up' if l.beat else 'down' }}">{{ 'Beat' if l.beat else 'Missed' }} estimates</span>
+      {% endif %}
     </div>
-    <div class="ea-legend dim">
-      <span><i class="ea-key ea-key-est"></i>Estimate</span>
-      <span><i class="ea-key ea-key-beat"></i>Actual · beat</span>
-      <span><i class="ea-key ea-key-miss"></i>Actual · miss</span>
-      {% if d.beat_rate %}<span class="mono">Beat {{ d.beat_rate[0] }} of last {{ d.beat_rate[1] }}</span>{% endif %}
+    <dl class="er-figs">
+      {% if l.eps is not none %}
+        <div><dt>EPS</dt><dd>{{ vs(l.eps, l.eps_est, l.eps_surprise) }}</dd></div>
+      {% endif %}
+      {% if l.rev is not none %}
+        <div><dt>Revenue</dt><dd>{{ vs(l.rev, l.rev_est, l.rev_surprise, true) }}</dd></div>
+      {% elif l.sec_q and l.sec_q.revenue %}
+        <div><dt>Revenue</dt><dd><span class="mono er-actual">{{ l.sec_q.revenue|money }}</span>
+          {% if l.sec_q.revenue_yoy is not none %}<span class="mono {{ 'up' if l.sec_q.revenue_yoy >= 0 else 'down' }}">{{ '%+.1f%%'|format(l.sec_q.revenue_yoy) }}</span> <span class="dim">year on year</span>{% endif %}</dd></div>
+      {% endif %}
+      {% if l.sec_q and l.sec_q.net_income is not none %}
+        <div><dt>Net income</dt><dd><span class="mono er-actual">{{ l.sec_q.net_income|money }}</span>
+          {% if l.sec_q.net_income_yoy is not none %}<span class="mono {{ 'up' if l.sec_q.net_income_yoy >= 0 else 'down' }}">{{ '%+.1f%%'|format(l.sec_q.net_income_yoy) }}</span> <span class="dim">year on year</span>{% endif %}</dd></div>
+      {% endif %}
+      {% if l.reaction %}
+        <div><dt>Stock reaction</dt><dd><span class="mono {{ 'up' if l.reaction.pct >= 0 else 'down' }}">{{ '%+.1f%%'|format(l.reaction.pct) }}</span>
+          <span class="dim">on {{ l.reaction.date|et_date }}</span></dd></div>
+      {% elif l.days_ago <= 1 %}
+        <div><dt>Stock reaction</dt><dd class="dim">Shows once the next session closes</dd></div>
+      {% endif %}
+    </dl>
+    {% if not l.rev and not l.sec_q %}
+      <p class="dim er-note">Only EPS is out so far. Revenue and the full statements follow once the 10-Q or 10-K is filed with the SEC.</p>
+    {% endif %}
+    <div class="er-links">
+      {% if l.release %}<a href="{{ l.release }}" target="_blank" rel="noopener">Press release (8-K) on EDGAR ↗</a>{% endif %}
+      {% if l.sec_q %}<a href="#financials">Quarter ended {{ l.sec_q.period_end|et_date }} in Financials →</a>{% endif %}
     </div>
+    <p class="dim panel-foot">Results and estimates via {{ l.source }}{% if l.sec_q %}; revenue and net income from the SEC filing{% endif %}.</p>
   </div>
-  {% if d.eps_svg %}<div data-pane="eps">{{ d.eps_svg|safe }}
-    <p class="dim panel-foot">EPS by report date: consensus estimate vs reported, via Yahoo Finance. Hover a quarter for exact figures.</p></div>{% endif %}
-  {% if d.rev_svg %}<div data-pane="rev" {% if d.eps_svg %}hidden{% endif %}>{{ d.rev_svg|safe }}
-    <p class="dim panel-foot">Reported revenue per fiscal quarter from SEC filings. Past revenue consensus isn't
-      published free anywhere, so only the quarter in progress shows an estimate
-      {%- if d.rev_estimates %} ({% for r in d.rev_estimates[:2] %}{{ r.period|lower }} {{ r.avg|money }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}.</p></div>{% endif %}
+  {% endif %}
+{% endset %}
+
+{% set next_box %}
+  {% if d.upcoming %}
+  {% set u = d.upcoming %}
+  <div class="panel er-next">
+    <div class="dim er-k">Next report</div>
+    <div class="er-title">{{ u.date|et_date }}</div>
+    <div class="dim er-sub">
+      {%- if u.days == 0 %}Today{% elif u.days == 1 %}Tomorrow{% else %}In {{ u.days }} days{% endif %}
+      {%- if u.hour %}, {{ u.hour }}{% endif %}{% if u.fq %} · {{ u.fq }}{% endif %}</div>
+    <dl class="er-figs er-figs-sm">
+      {% if u.eps_est is not none %}<div><dt>EPS estimate</dt><dd class="mono">${{ '%.2f'|format(u.eps_est) }}</dd></div>{% endif %}
+      {% if u.rev_est %}<div><dt>Revenue estimate</dt><dd class="mono">{{ u.rev_est|money }}</dd></div>{% endif %}
+    </dl>
+  </div>
+  {% endif %}
+{% endset %}
+
+<div class="er-top{{ ' er-top-next' if d.next_first }}">
+  {% if d.next_first %}{{ next_box }}{{ latest_box }}{% else %}{{ latest_box }}{{ next_box }}{% endif %}
 </div>
+
+<section class="sub-section">
+  <h3 class="sub-h">Earnings news</h3>
+  {% if d.news %}
+  <div class="panel news-feed er-news">
+    {% for r in d.news %}
+      <a class="news-row" href="{{ r.url }}" target="_blank" rel="noopener nofollow">
+        <span class="news-headline">{{ r.headline }}</span>
+        <span class="dim mono news-meta">{{ r.source }}{% if r.datetime %} · {{ r.datetime|ago }}{% endif %}</span>
+      </a>
+    {% endfor %}
+  </div>
+  {% else %}
+    <div class="panel dim">No earnings stories about {{ ticker }} in the last 30 days{% if l and l.release %}. The company's own release is on EDGAR, linked above{% endif %}.</div>
+  {% endif %}
+</section>
+
+{% if d.eps_svg or d.rev_svg %}
+<section class="sub-section">
+  <h3 class="sub-h">History</h3>
+  <div class="panel" data-tabs>
+    <div class="earn-head">
+      <div class="tabs" role="tablist">
+        {% if d.eps_svg %}<button type="button" class="tab is-active" data-tab="eps">EPS</button>{% endif %}
+        {% if d.rev_svg %}<button type="button" class="tab{% if not d.eps_svg %} is-active{% endif %}" data-tab="rev">Revenue</button>{% endif %}
+      </div>
+      <div class="ea-legend dim">
+        <span><i class="ea-key ea-key-est"></i>Estimate</span>
+        <span><i class="ea-key ea-key-beat"></i>Actual · beat</span>
+        <span><i class="ea-key ea-key-miss"></i>Actual · miss</span>
+        {% if d.beat_rate %}<span class="mono">Beat {{ d.beat_rate[0] }} of last {{ d.beat_rate[1] }}</span>{% endif %}
+      </div>
+    </div>
+    {% if d.eps_svg %}<div data-pane="eps">{{ d.eps_svg|safe }}
+      <p class="dim panel-foot">EPS by report date: consensus estimate vs reported, via Yahoo Finance. Hover a quarter for exact figures.</p></div>{% endif %}
+    {% if d.rev_svg %}<div data-pane="rev" {% if d.eps_svg %}hidden{% endif %}>{{ d.rev_svg|safe }}
+      <p class="dim panel-foot">Reported revenue per fiscal quarter from SEC filings. Past revenue consensus isn't
+        published free anywhere, so only the quarter in progress shows an estimate
+        {%- if d.rev_estimates %} ({% for r in d.rev_estimates[:2] %}{{ r.period|lower }} {{ r.avg|money }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}.</p></div>{% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% if d.table %}
+<section class="sub-section">
+  <h3 class="sub-h">Past reports</h3>
+  <div class="panel table-scroll" style="padding:0">
+    <table class="er-table">
+      <thead><tr><th>Reported</th><th class="num">EPS estimate</th><th class="num">EPS actual</th>
+                 <th class="num">Surprise</th><th>Release</th></tr></thead>
+      <tbody>
+        {% for e in d.table %}
+          <tr>
+            <td class="mono">{{ e.date|et_date }}</td>
+            <td class="num mono">{{ '$%.2f'|format(e.estimate) if e.estimate is not none else '—' }}</td>
+            <td class="num mono">${{ '%.2f'|format(e.actual) }}</td>
+            <td class="num mono {{ ('up' if e.surprise >= 0 else 'down') if e.surprise is not none }}">
+              {{ '%+.1f%%'|format(e.surprise) if e.surprise is not none else '—' }}</td>
+            <td>{% if e.release %}<a href="{{ e.release }}" target="_blank" rel="noopener">8-K ↗</a>{% else %}<span class="dim">—</span>{% endif %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if d.cik %}<p class="dim panel-foot"><a href="https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={{ '%010d'|format(d.cik) }}&type=8-K" target="_blank" rel="noopener">All {{ ticker }} 8-K filings on EDGAR ↗</a></p>{% endif %}
+</section>
+{% endif %}
+
 {% endif %}

@@ -187,7 +187,7 @@ def earnings_row(e, t):
     # ends in October 2026), so say so rather than imply a calendar quarter.
     q = (f"fiscal Q{e['quarter']} {e['year']}" if e.get("quarter") and e.get("year")
          else "quarterly")
-    row = {"kind": "earnings", "datetime": when, "url": f"/stocks/{c['ticker']}",
+    row = {"kind": "earnings", "datetime": when, "url": f"/stocks/{c['ticker']}#earnings",
            "source": "Earnings", "tags": [c], "sectors": _sectors([c]),
            "reported": e["reported"], "company": c["display"], "ticker": c["ticker"]}
     if e["reported"]:

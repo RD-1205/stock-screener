@@ -57,17 +57,20 @@
         <ul class="earnings-list">
           {% for e in earnings %}
             <li>
-              <a class="mono with-logo" href="/stocks/{{ e.symbol }}">{{ logo(e.symbol, 18) }}{{ e.symbol }}</a>
-              <span class="earnings-name">{{ e.name }}</span>
-              {% if e.reported and e.eps_est is not none %}
-                {% set beat = e.eps >= e.eps_est %}
-                <span class="chg-pill {{ 'up' if beat else 'down' }}"
-                      title="EPS {{ e.eps }} vs {{ e.eps_est }} estimate">{{ 'Beat' if beat else 'Miss' }}</span>
-              {% elif e.reported %}
-                <span class="chg-pill">Reported</span>
-              {% else %}
-                <span class="dim earnings-when">{{ {'bmo': 'Before open', 'amc': 'After close'}.get(e.hour, 'Today') }}</span>
-              {% endif %}
+              {# The whole row opens the company's Earnings tab. #}
+              <a class="earnings-row" href="/stocks/{{ e.symbol }}#earnings"
+                 {% if e.reported and e.eps is not none %}title="EPS ${{ '%.2f'|format(e.eps) }}{% if e.eps_est is not none %} vs ${{ '%.2f'|format(e.eps_est) }} estimate{% endif %}{% if e.rev %} · revenue {{ e.rev|money }}{% endif %}"{% endif %}>
+                <span class="mono with-logo">{{ logo(e.symbol, 18) }}{{ e.symbol }}</span>
+                <span class="earnings-name">{{ e.name }}</span>
+                {% if e.reported and e.eps_est is not none %}
+                  {% set beat = e.eps >= e.eps_est %}
+                  <span class="chg-pill {{ 'up' if beat else 'down' }}">{{ 'Beat' if beat else 'Miss' }}</span>
+                {% elif e.reported %}
+                  <span class="chg-pill">Reported</span>
+                {% else %}
+                  <span class="dim earnings-when">{{ {'bmo': 'Before open', 'amc': 'After close'}.get(e.hour, 'Today') }}</span>
+                {% endif %}
+              </a>
             </li>
           {% endfor %}
         </ul>
