@@ -296,7 +296,9 @@ def est_actual_svg(points, money=False, width=760, height=240):
             cls = "beat" if est is None or act >= est else "miss"
             out.append(f'<circle class="ea-act ea-{cls if est is not None else "na"}" cx="{cx:.1f}" cy="{y(act):.1f}" r="5.5"/>')
         out.append("</g>")
-        if i % step == 0 or i == len(points) - 1:
+        last = len(points) - 1
+        # every step-th label plus the last, skipping one that would sit on top of the last
+        if i == last or (i % step == 0 and last - i >= max(2, step) * 0.75):
             out.append(f'<text class="ea-x" x="{cx:.1f}" y="{height - 12}">{escape(p["label"])}</text>')
     out.append("</svg>")
     return "".join(out)
