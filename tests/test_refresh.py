@@ -217,16 +217,16 @@ def test_run_orders_steps_and_renormalizes_only_changed_companies():
                  or ("ok", "x")), \
          patched(refresh.transform, build_snapshot=lambda c: order.append("snapshot") or 7,
                  normalize_all=lambda c, ciks=None, **k: normalized.append(ciks) or 5), \
-         patched(refresh.sentiment, compute=lambda c: order.append("sentiment") or None):
+         patched(refresh.sentiment, compute=lambda c: order.append("sentiment") or None),          patched(refresh.earnings, step=lambda c: order.append("earnings") or ("ok", "x")):
         result = refresh.run(db_path=path, ua="Test Suite test@example.com")
-    assert order == ["prices", "snapshot", "sentiment", "filings", "snapshot",
+    assert order == ["prices", "snapshot", "sentiment", "earnings", "filings", "snapshot",
                      ("breakdowns", [123])], order
     assert normalized == [[123]], "only the company that reported is renormalized"
     assert result["state"] == "done" and result["step"] is None
     names = [s["name"] for s in result["steps"]]
-    assert names == ["prices", "index levels", "snapshot", "sentiment", "indexes", "filings", "normalize",
+    assert names == ["prices", "index levels", "snapshot", "sentiment", "earnings", "indexes", "filings", "normalize",
                      "snapshot (after filings)", "breakdowns"], names
-    print("  OK  prices -> snapshot -> gauge -> indexes -> filings -> normalize changed -> snapshot "
+    print("  OK  prices -> snapshot -> gauge -> earnings -> indexes -> filings -> normalize changed -> snapshot "
           "-> breakdowns for the same companies")
 
 

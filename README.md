@@ -4,7 +4,7 @@
 screener that can tell you what a screen would have returned on any past date.**
 
 1,136 companies · ten years of financials · prices back to the 1920s ·
-live quotes every minute · 250+ tests
+live quotes every minute · 260 tests
 
 ---
 
@@ -37,24 +37,29 @@ python -m screener.cli screen "roe > 20 and pe < 15" --as-of 2019-03-31
 - **Time travel** — pick any past date and replay the screen honestly
 - **Ready-made screens and lists** for the usual questions, plus CSV export
 
-### Company pages, in four tabs
+### Company pages, in five tabs
 | Tab | What you get |
 |---|---|
-| **Overview** | Price chart (1D to all-time), key stats, live price that refreshes every minute with the trade's time, business profile and leadership, analyst consensus at a glance, earnings history (estimate vs actual), a timeline of big moves with the news behind them, company news |
+| **Overview** | Price chart (1D to all-time), key stats, live price that refreshes every minute with the trade's time ("Market closed" outside NYSE hours and holidays), business profile and leadership, analyst consensus at a glance, the latest earnings result, a timeline of big moves with the news behind them, company news |
 | **Financials** | One table with switchable views — **Key stats, Income, Balance sheet, Cash flow, Ratios** — annual or quarterly, growth under every figure, and revenue that **breaks down by product and by region** straight from the 10-K |
+| **Earnings** | The latest result and the next report date, EPS and revenue against estimates, the market's reaction, the 8-K press release, news about the result, and every past report linked to that quarter in Financials |
 | **Shareholding** | Institutions, funds and insiders, with the top holders and how their stakes changed |
 | **Analysis** | Every analyst firm's latest call and price target, upgrades and downgrades, and a price-target scale showing where each firm sits against today's price |
 
 ### The home page
+- **Market mood** gauge in the top corner, built from our own price data
 - **Your three markets** — pick any indexes or stocks for the top cards
 - **Market heatmap** for the S&P 500, Nasdaq-100 and Dow 30
 - **Movers** — gainers, losers, most active and most traded by dollar volume
+- **Earnings today** — who reported, beat or missed, each linked to its Earnings tab
 - **Market news** carousel with pictures
 - A live **ticker tape** that follows your watchlist
 
 ### Keeps itself current
 A daily refresh pulls new prices, checks the SEC for new 10-Ks and 10-Qs,
-re-reads only the companies that filed, and recomputes every ratio. The footer
+re-reads only the companies that filed, and recomputes every ratio. It also
+saves every earnings report's estimate and actual as it comes out: past
+revenue consensus isn't published free anywhere, so the record builds up here. The footer
 always says how fresh the data is.
 
 ---
