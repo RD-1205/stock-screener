@@ -704,3 +704,54 @@ window.etStamp = function (ts, withDate) {
   });
   start();
 })();
+
+
+// Earnings -> Financials: a past report (data-fin-goto="<quarter end>")
+// opens the Financials tab on the quarterly view and marks that quarter's
+// column. The tab switch itself is the page-tabs controller's (href
+// "#financials"); this only picks the view and the column.
+(function () {
+  function mark(end) {
+    var table = document.querySelector("#statement .fin-table");
+    if (!table) return false;
+    table.querySelectorAll(".fin-col-hit").forEach(function (c) { c.classList.remove("fin-col-hit"); });
+    var th = table.querySelector('thead th[data-period="' + end + '"]');
+    if (!th) return false;
+    var idx = Array.prototype.indexOf.call(th.parentNode.children, th);
+    table.querySelectorAll("tr").forEach(function (tr) {
+      var cell = tr.children[idx];
+      if (cell && tr.children.length > idx) cell.classList.add("fin-col-hit");
+    });
+    var box = table.closest(".table-scroll");
+    if (box) box.scrollLeft = Math.max(0, th.offsetLeft - box.clientWidth / 2 + th.offsetWidth / 2);
+    var sec = document.getElementById("statements");
+    if (sec) sec.scrollIntoView({ block: "start", behavior: "instant" });
+    return true;
+  }
+  function goto(end) {
+    var q = document.querySelector('#statements [hx-get$="period=Q"]');
+    if (q && q.getAttribute("aria-pressed") !== "true") {
+      document.addEventListener("htmx:afterSwap", function once(e) {
+        if (e.target.id !== "statement") return;
+        document.removeEventListener("htmx:afterSwap", once);
+        setTimeout(function () { mark(end); }, 0);
+      });
+      q.click();
+    } else {
+      setTimeout(function () { mark(end); }, 0);
+    }
+  }
+  document.addEventListener("click", function (e) {
+    var el = e.target.closest && e.target.closest("[data-fin-goto]");
+    if (!el || e.target.closest('a[target="_blank"]')) return;   // the 8-K link stays a link
+    var end = el.getAttribute("data-fin-goto");
+    if (el.tagName !== "A") {
+      // a click elsewhere on the row: go through the row's own link, so the
+      // tab controller switches tabs and history gets the entry
+      var a = el.querySelector("a[data-fin-goto]");
+      if (a) { a.click(); }
+      return;
+    }
+    goto(end);
+  });
+})();

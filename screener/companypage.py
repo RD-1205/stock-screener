@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta
 from html import escape
 
 from . import companyinfo, edgar, news, newsfeed
+from . import earnings as reports
 
 
 def _safe(fn):
@@ -257,6 +258,12 @@ def est_actual_svg(points, money=False, width=760, height=240):
     if len(points) < 2 or not vals:
         return ""
     lo, hi = min(vals + [0]), max(vals)
+    if money and min(vals) > 0:
+        # Revenue: start near the lowest quarter, not $0 -- a 1% miss on a
+        # $187B quarter is invisible on an axis that starts at zero.
+        span = max(vals) - min(vals) or max(vals) * 0.1
+        lo = max(0, min(vals) - span * 0.15)
+        hi = max(vals) + span * 0.08
     if hi == lo:
         hi = lo + 1
     left, right, top, bottom = 64, 14, 16, 34
@@ -338,6 +345,45 @@ def _previous_fq(day, upcoming):
     return f"Fiscal Q{q} {y}"
 
 
+def _month(iso):
+    return datetime.strptime(iso[:10], "%Y-%m-%d").strftime("%b '%y")
+
+
+def _revenue_points(conn, ticker, cik, ends, upcoming, revest):
+    """Revenue per fiscal quarter, actual from our SEC figures, estimate
+    from the reports we've kept (earnings_reports), so beat/miss shows for
+    every quarter we have a consensus for. A quarter already reported but
+    not yet filed comes from the report itself; the next one is estimate
+    only. Returns (points, how many quarters have both)."""
+    rows = conn.execute(
+        "SELECT period_end, val FROM fundamentals WHERE cik = ? AND metric = 'revenue' "
+        "AND period_type = 'Q' ORDER BY period_end DESC LIMIT 16", (cik,)).fetchall()
+    rows = list(reversed(rows))
+    kept = [r for r in reports.history(conn, ticker) if r["rev_est"] is not None]
+    est = {}
+    for r in kept:
+        end = _quarter_for(ends, r["date"])
+        if end:
+            est[end] = r["rev_est"]
+    points = [{"label": _month(end), "estimate": est.get(end), "actual": val} for end, val in rows]
+    last_end = rows[-1][0] if rows else None
+    # reported, 10-Q not in yet: the report's own figures
+    for r in kept:
+        if r["rev"] is not None and last_end and r["date"] > last_end and not _quarter_for(ends, r["date"]):
+            guess = (date.fromisoformat(last_end) + timedelta(days=91)).isoformat()
+            points.append({"label": _month(guess), "estimate": r["rev_est"], "actual": r["rev"]})
+            break
+    # the quarter in progress: the next report's consensus, else Yahoo's
+    nxt = (upcoming or {}).get("rev_est")
+    if not nxt:
+        q = next((r for r in (revest or []) if r["period"] == "This quarter" and r.get("avg")), None)
+        nxt = q["avg"] if q else None
+    if nxt and points:
+        points.append({"label": "Next", "estimate": nxt, "actual": None})
+    scored = sum(1 for p in points if p["estimate"] is not None and p["actual"] is not None)
+    return points, scored
+
+
 def _days_apart(a, b):
     return abs((date.fromisoformat(a) - date.fromisoformat(b)).days)
 
@@ -415,6 +461,10 @@ def _earnings_data(conn, ticker):
     if any(e["date"] <= today and e["eps"] is None for e in cal):
         cal, _ = companyinfo.get(conn, ticker, "fh_earnings", max_age_days=1 / 96)
         cal = cal or []
+    try:
+        reports.record(conn, ticker, cal)       # keep it: the free calendar forgets after a month
+    except Exception:                           # noqa: BLE001
+        pass                                    # table not created yet / DB busy
     eps, _ = companyinfo.get(conn, ticker, "eps_history")
     eps = list(eps or [])
     newest = max((e["date"] for e in cal if e["eps"] is not None), default=None)
@@ -433,6 +483,24 @@ def _earnings_data(conn, ticker):
                         "surprise": _surprise(c["eps"], c["eps_est"])})
             eps.sort(key=lambda e: e["date"])
     return cal, eps
+
+
+def _quarter_ends(conn, cik):
+    """Every fiscal quarter end we hold figures for, oldest first."""
+    return [r[0] for r in conn.execute(
+        "SELECT DISTINCT period_end FROM fundamentals WHERE cik = ? AND period_type = 'Q' "
+        "AND metric = 'revenue' ORDER BY period_end", (cik,))]
+
+
+def _quarter_for(ends, day):
+    """The quarter a report covered: the latest quarter end in the 100 days
+    before it. None when that quarter's 10-Q/10-K isn't in yet."""
+    try:
+        lo = (date.fromisoformat(day) - timedelta(days=100)).isoformat()
+    except (TypeError, ValueError):
+        return None
+    hits = [e for e in ends if lo < e < day]
+    return hits[-1] if hits else None
 
 
 def _sec_quarter(conn, cik, day):
@@ -522,23 +590,18 @@ def earnings(conn, ticker, cik):
     hist = eps[-24:]
     eps_points = [{"label": _qlabel(e["date"]), "estimate": e["estimate"], "actual": e["actual"]}
                   for e in hist]
-    rows = conn.execute(
-        "SELECT period_end, val FROM fundamentals WHERE cik = ? AND metric = 'revenue' "
-        "AND period_type = 'Q' ORDER BY period_end DESC LIMIT 16", (cik,)).fetchall()
-    rev_points = [{"label": datetime.strptime(r[0], "%Y-%m-%d").strftime("%b '%y"),
-                   "estimate": None, "actual": r[1]} for r in reversed(rows)]
-    # Forward consensus for the quarter in progress, as an estimate-only point.
-    q = next((r for r in (revest or []) if r["period"] == "This quarter" and r.get("avg")), None)
-    if q and rev_points:
-        rev_points.append({"label": "Next", "estimate": q["avg"], "actual": None})
+    ends = _quarter_ends(conn, cik)
+    rev_points, rev_scored = _revenue_points(conn, ticker, cik, ends, upcoming, revest)
     beats = [e for e in hist if e["estimate"] is not None and e["actual"] is not None]
     table = [{**e, "surprise": _surprise(e["actual"], e["estimate"]),
-              "release": _release_for(releases, e["date"])}
+              "release": _release_for(releases, e["date"]),
+              "period_end": _quarter_for(ends, e["date"])}
              for e in reversed(hist) if e["actual"] is not None]
     return {
         "latest": latest, "upcoming": upcoming, "next_first": d_next_first,
         "news": earnings_news(conn, ticker, latest["date"] if latest else None),
         "eps_svg": est_actual_svg(eps_points), "rev_svg": est_actual_svg(rev_points, money=True),
+        "rev_scored": rev_scored,
         "table": table[:12], "rev_estimates": revest or [],
         "beat_rate": (sum(e["actual"] >= e["estimate"] for e in beats), len(beats)) if beats else None,
         "sec": bool(os.environ.get("SEC_USER_AGENT")), "cik": cik,

@@ -62,7 +62,7 @@
     {% endif %}
     <div class="er-links">
       {% if l.release %}<a href="{{ l.release }}" target="_blank" rel="noopener">Press release (8-K) on EDGAR ↗</a>{% endif %}
-      {% if l.sec_q %}<a href="#financials">Quarter ended {{ l.sec_q.period_end|et_date }} in Financials →</a>{% endif %}
+      {% if l.sec_q %}<a href="#financials" data-fin-goto="{{ l.sec_q.period_end }}">Quarter ended {{ l.sec_q.period_end|et_date }} in Financials →</a>{% endif %}
     </div>
     <p class="dim panel-foot">Results and estimates via {{ l.source }}{% if l.sec_q %}; revenue and net income from the SEC filing{% endif %}.</p>
   </div>
@@ -119,15 +119,17 @@
         <span><i class="ea-key ea-key-est"></i>Estimate</span>
         <span><i class="ea-key ea-key-beat"></i>Actual · beat</span>
         <span><i class="ea-key ea-key-miss"></i>Actual · miss</span>
+        <span><i class="ea-key ea-key-na"></i>No estimate on record</span>
         {% if d.beat_rate %}<span class="mono">Beat {{ d.beat_rate[0] }} of last {{ d.beat_rate[1] }}</span>{% endif %}
       </div>
     </div>
     {% if d.eps_svg %}<div data-pane="eps">{{ d.eps_svg|safe }}
       <p class="dim panel-foot">EPS by report date: consensus estimate vs reported, via Yahoo Finance. Hover a quarter for exact figures.</p></div>{% endif %}
     {% if d.rev_svg %}<div data-pane="rev" {% if d.eps_svg %}hidden{% endif %}>{{ d.rev_svg|safe }}
-      <p class="dim panel-foot">Reported revenue per fiscal quarter from SEC filings. Past revenue consensus isn't
-        published free anywhere, so only the quarter in progress shows an estimate
-        {%- if d.rev_estimates %} ({% for r in d.rev_estimates[:2] %}{{ r.period|lower }} {{ r.avg|money }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}.</p></div>{% endif %}
+      <p class="dim panel-foot">Revenue per fiscal quarter from SEC filings, against the consensus at each report.
+        Past revenue consensus isn't published free anywhere, so we keep it from each report as it comes out
+        (since Dec 2026){% if d.rev_scored %}: {{ d.rev_scored }} quarter{{ 's' if d.rev_scored != 1 }} scored so far{% endif %}.
+        Grey dots are quarters from before that, with no estimate on record.</p></div>{% endif %}
   </div>
 </section>
 {% endif %}
@@ -141,8 +143,11 @@
                  <th class="num">Surprise</th><th>Release</th></tr></thead>
       <tbody>
         {% for e in d.table %}
-          <tr>
-            <td class="mono">{{ e.date|et_date }}</td>
+          <tr{% if e.period_end %} class="er-row-link" data-fin-goto="{{ e.period_end }}"{% endif %}>
+            <td class="mono">
+              {%- if e.period_end %}<a href="#financials" data-fin-goto="{{ e.period_end }}"
+                 title="Quarter ended {{ e.period_end|et_date }} in Financials">{{ e.date|et_date }}</a>
+              {%- else %}<span title="The 10-Q for this quarter isn't filed yet">{{ e.date|et_date }}</span>{% endif %}</td>
             <td class="num mono">{{ '$%.2f'|format(e.estimate) if e.estimate is not none else '—' }}</td>
             <td class="num mono">${{ '%.2f'|format(e.actual) }}</td>
             <td class="num mono {{ ('up' if e.surprise >= 0 else 'down') if e.surprise is not none }}">
@@ -153,7 +158,8 @@
       </tbody>
     </table>
   </div>
-  {% if d.cik %}<p class="dim panel-foot"><a href="https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={{ '%010d'|format(d.cik) }}&type=8-K" target="_blank" rel="noopener">All {{ ticker }} 8-K filings on EDGAR ↗</a></p>{% endif %}
+  <p class="dim panel-foot">Click a report to see that quarter's full figures in Financials.
+    {% if d.cik %}<a href="https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={{ '%010d'|format(d.cik) }}&type=8-K" target="_blank" rel="noopener">All {{ ticker }} 8-K filings on EDGAR ↗</a>{% endif %}</p>
 </section>
 {% endif %}
 

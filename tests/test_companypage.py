@@ -377,6 +377,42 @@ def test_latest_names_its_quarter_and_the_nearer_report_leads():
     print("  OK  quarter inferred from the next report; nearer report shown first")
 
 
+def test_each_report_points_at_the_quarter_it_covered():
+    ends = ["2025-10-31", "2026-01-31", "2026-04-30", "2026-07-31"]
+    q = companypage._quarter_for
+    assert q(ends, "2026-08-26") == "2026-07-31", "Q2 reported a month after it ended"
+    assert q(ends, "2026-03-04") == "2026-01-31", "Q4 too (derived from the 10-K)"
+    assert q(ends, "2026-12-02") is None, "Oct 2026 quarter: 10-Q not in yet, so no link"
+    assert q(ends, "2026-07-31") == "2026-04-30", "a quarter can't be reported the day it ends"
+    print("  OK  report -> quarter end; no link until that quarter's filing is in")
+
+
+def test_revenue_history_scores_quarters_from_kept_reports():
+    """Revenue beat/miss needs the consensus at each report; we keep it as
+    reports come out, and the chart reads it back per fiscal quarter."""
+    from screener import earnings as kept
+    c = conn()
+    cik = 777
+    for end, val in (("2026-01-31", 100.0), ("2026-04-30", 110.0), ("2026-07-31", 120.0)):
+        c.execute("INSERT INTO fundamentals (cik, metric, period_type, period_end, val) "
+                  "VALUES (?, 'revenue', 'Q', ?, ?)", (cik, end, val))
+    kept.record(c, "REVQ", [
+        {"date": "2026-08-27", "eps": 1.0, "rev_est": 118.0, "rev": 120.5},   # Jul quarter: beat
+        {"date": "2026-12-02", "eps": 1.1, "rev_est": 130.0, "rev": 128.0},   # Oct, 10-Q not in: miss
+        {"date": "2027-03-01", "eps": None, "rev_est": 140.0, "rev": None},   # not reported: not kept
+    ])
+    kept.record(c, "REVQ", [{"date": "2026-08-27", "eps": 1.0, "rev_est": None, "rev": None}])
+    assert kept.history(c, "REVQ")[0]["rev_est"] == 118.0, "a later copy never blanks a known figure"
+    assert len(kept.history(c, "REVQ")) == 2
+    ends = companypage._quarter_ends(c, cik)
+    pts, scored = companypage._revenue_points(c, "REVQ", cik, ends, {"rev_est": 140.0}, None)
+    got = [(p["label"], p["estimate"], p["actual"]) for p in pts]
+    assert got == [("Jan '26", None, 100.0), ("Apr '26", None, 110.0), ("Jul '26", 118.0, 120.0),
+                   ("Oct '26", 130.0, 128.0), ("Next", 140.0, None)], got
+    assert scored == 2
+    print("  OK  kept reports score revenue per quarter; unfiled quarter from the report; next estimate")
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     failed = 0

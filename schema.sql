@@ -398,3 +398,17 @@ CREATE TABLE IF NOT EXISTS segment_filings (
     fetched_at TEXT,
     PRIMARY KEY (cik, accn)
 );
+
+-- Earnings reports as they come out: EPS and revenue, estimate and actual.
+-- Kept because past revenue consensus isn't published free anywhere and
+-- Finnhub's free calendar only looks back a month or two (screener/earnings.py).
+CREATE TABLE IF NOT EXISTS earnings_reports (
+    ticker   TEXT NOT NULL,
+    date     TEXT NOT NULL,            -- report date
+    hour     TEXT,                     -- 'bmo' before the open / 'amc' after the close / ''
+    quarter  INTEGER,                  -- fiscal quarter and year, as the company counts them
+    year     INTEGER,
+    eps_est  REAL, eps REAL,
+    rev_est  REAL, rev REAL,
+    PRIMARY KEY (ticker, date)
+);
