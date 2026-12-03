@@ -258,6 +258,161 @@ def test_price_latest_keeps_each_tickers_last_two_closes():
     print("  OK  last two closes per ticker; move is close vs previous close")
 
 
+# ------------------------------------------------------------------ earnings tab
+
+def _fake_earnings(cal, eps, news_rows=()):
+    """Swap the sources the Earnings tab reads for fixed data."""
+    real = (companyinfo.get, companypage.company_news, companypage._releases)
+
+    def get(conn, ticker, kind, fetch=True, max_age_days=None):
+        get.calls.append((kind, max_age_days))
+        return {"fh_earnings": cal, "eps_history": eps, "rev_estimates": None}.get(kind), "now"
+    get.calls = []
+    companyinfo.get = get
+    companypage.company_news = lambda conn, t, days=30: {"rows": list(news_rows)}
+    companypage._releases = lambda cik: [("2026-12-02", "https://sec.example/crm-8k.htm")]
+
+    def restore():
+        companyinfo.get, companypage.company_news, companypage._releases = real
+    return get, restore
+
+
+def test_earnings_tab_shows_the_full_latest_result():
+    from datetime import datetime, timezone
+    today = date.today()
+    day = (today - timedelta(days=1)).isoformat()
+    cal = [{"date": day, "hour": "amc", "quarter": 3, "year": 2027, "eps_est": 3.47, "eps": 4.14,
+            "rev_est": 11.58e9, "rev": 11.63e9},
+           {"date": (today + timedelta(days=80)).isoformat(), "hour": "amc", "quarter": 4, "year": 2027,
+            "eps_est": 3.58, "eps": None, "rev_est": 12.47e9, "rev": None}]
+    eps = [{"date": day, "estimate": 3.45, "actual": 4.14, "surprise": 20.0}]
+    news_rows = [
+        {"headline": "Salesforce Q3 profit beats, soft outlook", "url": "u1", "source": "X",
+         "datetime": datetime.now(timezone.utc)},
+        {"headline": "Salesforce names new board member", "url": "u2", "source": "X",
+         "datetime": datetime.now(timezone.utc)},
+    ]
+    get, restore = _fake_earnings(cal, eps, news_rows)
+    try:
+        companypage._releases = lambda cik: [(day, "https://sec.example/8k.htm")]
+        d = companypage.earnings(conn(), "CRM", 1108524)
+    finally:
+        restore()
+    assert "error" not in d, d
+    l = d["latest"]
+    assert l["fq"] == "Fiscal Q3 2027" and l["hour"] == "after the close"
+    assert l["beat"] is True and round(l["eps_surprise"], 1) == 19.3 and round(l["rev_surprise"], 2) == 0.43
+    assert l["release"] == "https://sec.example/8k.htm", "press release linked"
+    assert d["upcoming"]["fq"] == "Fiscal Q4 2027" and d["upcoming"]["days"] == 80
+    assert [n["url"] for n in d["news"]] == ["u1"], "only stories about the results"
+    print("  OK  latest result with EPS + revenue surprise, release, next date, results news")
+
+
+def test_earnings_tab_still_shows_a_short_result():
+    """No calendar entry (older than the free window): EPS alone from
+    Yahoo's history is still a result worth showing."""
+    eps = [{"date": "2026-08-01", "estimate": 1.5, "actual": 1.4, "surprise": None},
+           {"date": "2026-11-02", "estimate": 1.98, "actual": 2.10, "surprise": None}]
+    get, restore = _fake_earnings([], eps)
+    try:
+        d = companypage.earnings(conn(), "AAPL", 320193)
+    finally:
+        restore()
+    l = d["latest"]
+    assert l["date"] == "2026-11-02" and l["source"] == "Yahoo Finance" and l["rev"] is None
+    assert l["beat"] is True and d["upcoming"] is None
+    assert [r["date"] for r in d["table"]] == ["2026-11-02", "2026-08-01"], "newest first"
+    print("  OK  EPS-only result from the history when the calendar has nothing")
+
+
+def test_a_result_posted_today_shows_before_yahoo_has_it():
+    today = date.today().isoformat()
+    cal = [{"date": today, "hour": "bmo", "quarter": 1, "year": 2027, "eps_est": 1.0, "eps": 1.1,
+            "rev_est": None, "rev": None}]
+    eps = [{"date": "2026-08-01", "estimate": 0.9, "actual": 0.95, "surprise": None}]
+    get, restore = _fake_earnings(cal, eps)
+    try:
+        d = companypage.earnings(conn(), "NEW", 1)
+    finally:
+        restore()
+    assert d["table"][0]["date"] == today and d["table"][0]["actual"] == 1.1, "new quarter added"
+    assert ("eps_history", 1 / 24) in get.calls, "Yahoo's history is asked again, hourly at most"
+    print("  OK  today's result joins the history at once; Yahoo re-asked hourly")
+
+
+def test_a_due_report_is_checked_every_15_minutes():
+    today = date.today().isoformat()
+    cal = [{"date": today, "hour": "amc", "quarter": 1, "year": 2027, "eps_est": 1.0, "eps": None,
+            "rev_est": None, "rev": None}]
+    get, restore = _fake_earnings(cal, [])
+    try:
+        d = companypage.earnings(conn(), "DUE", 1)
+    finally:
+        restore()
+    assert ("fh_earnings", 1 / 96) in get.calls
+    assert d["upcoming"]["days"] == 0 and d["latest"] is None
+    print("  OK  due today and not out yet: calendar re-checked every 15 minutes")
+
+
+def test_latest_names_its_quarter_and_the_nearer_report_leads():
+    """Yahoo's history doesn't say which quarter; the one before the next
+    scheduled report does. And once the next report is nearer than the last
+    is old, it comes first."""
+    today = date.today()
+    last = (today - timedelta(days=83)).isoformat()
+    nxt = (today + timedelta(days=2)).isoformat()
+    cal = [{"date": nxt, "hour": "bmo", "quarter": 1, "year": 2027, "eps_est": 1.2, "eps": None,
+            "rev_est": None, "rev": None}]
+    eps = [{"date": last, "estimate": 1.0, "actual": 1.1, "surprise": None}]
+    get, restore = _fake_earnings(cal, eps)
+    try:
+        d = companypage.earnings(conn(), "OLD", 1)
+    finally:
+        restore()
+    assert d["latest"]["fq"] == "Fiscal Q4 2026", "Q1 2027 next, so the last was Q4 2026"
+    assert d["next_first"] is True
+    up = {"date": nxt, "quarter": 3, "year": 2027}
+    assert companypage._previous_fq((today - timedelta(days=200)).isoformat(), up) is None, \
+        "two quarters apart: can't tell which"
+    print("  OK  quarter inferred from the next report; nearer report shown first")
+
+
+def test_each_report_points_at_the_quarter_it_covered():
+    ends = ["2025-10-31", "2026-01-31", "2026-04-30", "2026-07-31"]
+    q = companypage._quarter_for
+    assert q(ends, "2026-08-26") == "2026-07-31", "Q2 reported a month after it ended"
+    assert q(ends, "2026-03-04") == "2026-01-31", "Q4 too (derived from the 10-K)"
+    assert q(ends, "2026-12-02") is None, "Oct 2026 quarter: 10-Q not in yet, so no link"
+    assert q(ends, "2026-07-31") == "2026-04-30", "a quarter can't be reported the day it ends"
+    print("  OK  report -> quarter end; no link until that quarter's filing is in")
+
+
+def test_revenue_history_scores_quarters_from_kept_reports():
+    """Revenue beat/miss needs the consensus at each report; we keep it as
+    reports come out, and the chart reads it back per fiscal quarter."""
+    from screener import earnings as kept
+    c = conn()
+    cik = 777
+    for end, val in (("2026-01-31", 100.0), ("2026-04-30", 110.0), ("2026-07-31", 120.0)):
+        c.execute("INSERT INTO fundamentals (cik, metric, period_type, period_end, val) "
+                  "VALUES (?, 'revenue', 'Q', ?, ?)", (cik, end, val))
+    kept.record(c, "REVQ", [
+        {"date": "2026-08-27", "eps": 1.0, "rev_est": 118.0, "rev": 120.5},   # Jul quarter: beat
+        {"date": "2026-12-02", "eps": 1.1, "rev_est": 130.0, "rev": 128.0},   # Oct, 10-Q not in: miss
+        {"date": "2027-03-01", "eps": None, "rev_est": 140.0, "rev": None},   # not reported: not kept
+    ])
+    kept.record(c, "REVQ", [{"date": "2026-08-27", "eps": 1.0, "rev_est": None, "rev": None}])
+    assert kept.history(c, "REVQ")[0]["rev_est"] == 118.0, "a later copy never blanks a known figure"
+    assert len(kept.history(c, "REVQ")) == 2
+    ends = companypage._quarter_ends(c, cik)
+    pts, scored = companypage._revenue_points(c, "REVQ", cik, ends, {"rev_est": 140.0}, None)
+    got = [(p["label"], p["estimate"], p["actual"]) for p in pts]
+    assert got == [("Jan '26", None, 100.0), ("Apr '26", None, 110.0), ("Jul '26", 118.0, 120.0),
+                   ("Oct '26", 130.0, 128.0), ("Next", 140.0, None)], got
+    assert scored == 2
+    print("  OK  kept reports score revenue per quarter; unfiled quarter from the report; next estimate")
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     failed = 0

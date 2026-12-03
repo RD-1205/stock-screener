@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta
 from html import escape
 
 from . import companyinfo, edgar, news, newsfeed
+from . import earnings as reports
 
 
 def _safe(fn):
@@ -257,6 +258,12 @@ def est_actual_svg(points, money=False, width=760, height=240):
     if len(points) < 2 or not vals:
         return ""
     lo, hi = min(vals + [0]), max(vals)
+    if money and min(vals) > 0:
+        # Revenue: start near the lowest quarter, not $0 -- a 1% miss on a
+        # $187B quarter is invisible on an axis that starts at zero.
+        span = max(vals) - min(vals) or max(vals) * 0.1
+        lo = max(0, min(vals) - span * 0.15)
+        hi = max(vals) + span * 0.08
     if hi == lo:
         hi = lo + 1
     left, right, top, bottom = 64, 14, 16, 34
@@ -304,27 +311,300 @@ def _qlabel(d):
         return d or ""
 
 
-@_safe
-def earnings(conn, ticker, cik):
-    eps, _ = companyinfo.get(conn, ticker, "eps_history")
-    revest, _ = companyinfo.get(conn, ticker, "rev_estimates")
-    eps = [e for e in (eps or [])][-24:]
-    eps_points = [{"label": _qlabel(e["date"]), "estimate": e["estimate"], "actual": e["actual"]}
-                  for e in eps]
+HOURS = {"bmo": "before the open", "amc": "after the close"}
+# Headlines about a results release, not just any story that week.
+EARNINGS_RE = re.compile(
+    r"\b(earnings|results|quarter(ly)?|Q[1-4]|fiscal|EPS|revenue|sales|profit|guidance|"
+    r"outlook|forecast|beats?|miss(es|ed)?|tops?|topped|falls? short|estimates?)\b",
+    re.IGNORECASE)
+
+
+def _surprise(actual, est):
+    if actual is None or est is None or not est:
+        return None
+    return (actual - est) / abs(est) * 100
+
+
+def _fq(e):
+    """Finnhub's quarter/year are the company's FISCAL ones (Salesforce's
+    Q3 2027 ended Oct 2026), so say "fiscal"."""
+    return f"Fiscal Q{e['quarter']} {e['year']}" if e.get("quarter") and e.get("year") else None
+
+
+def _previous_fq(day, upcoming):
+    """The fiscal quarter a report covered, for a source that doesn't say
+    (Yahoo): the quarter before the next scheduled one, provided the two
+    reports are one quarter apart (40-120 days) -- otherwise unknown."""
+    q, y = upcoming.get("quarter"), upcoming.get("year")
+    if not (q and y):
+        return None
+    gap = (date.fromisoformat(upcoming["date"]) - date.fromisoformat(day)).days
+    if not 40 <= gap <= 120:
+        return None
+    q, y = (q - 1, y) if q > 1 else (4, y - 1)
+    return f"Fiscal Q{q} {y}"
+
+
+def _month(iso):
+    return datetime.strptime(iso[:10], "%Y-%m-%d").strftime("%b '%y")
+
+
+def _revenue_points(conn, ticker, cik, ends, upcoming, revest):
+    """Revenue per fiscal quarter, actual from our SEC figures, estimate
+    from the reports we've kept (earnings_reports), so beat/miss shows for
+    every quarter we have a consensus for. A quarter already reported but
+    not yet filed comes from the report itself; the next one is estimate
+    only. Returns (points, how many quarters have both)."""
     rows = conn.execute(
         "SELECT period_end, val FROM fundamentals WHERE cik = ? AND metric = 'revenue' "
         "AND period_type = 'Q' ORDER BY period_end DESC LIMIT 16", (cik,)).fetchall()
-    rev_points = [{"label": datetime.strptime(r[0], "%Y-%m-%d").strftime("%b '%y"),
-                   "estimate": None, "actual": r[1]} for r in reversed(rows)]
-    # Forward consensus for the quarter in progress, as an estimate-only point.
-    nxt = next((r for r in (revest or []) if r["period"] == "This quarter" and r.get("avg")), None)
-    if nxt and rev_points:
-        rev_points.append({"label": "Next", "estimate": nxt["avg"], "actual": None})
-    beats = [e for e in eps if e["estimate"] is not None and e["actual"] is not None]
+    rows = list(reversed(rows))
+    kept = [r for r in reports.history(conn, ticker) if r["rev_est"] is not None]
+    est = {}
+    for r in kept:
+        end = _quarter_for(ends, r["date"])
+        if end:
+            est[end] = r["rev_est"]
+    points = [{"label": _month(end), "estimate": est.get(end), "actual": val} for end, val in rows]
+    last_end = rows[-1][0] if rows else None
+    # reported, 10-Q not in yet: the report's own figures
+    for r in kept:
+        if r["rev"] is not None and last_end and r["date"] > last_end and not _quarter_for(ends, r["date"]):
+            guess = (date.fromisoformat(last_end) + timedelta(days=91)).isoformat()
+            points.append({"label": _month(guess), "estimate": r["rev_est"], "actual": r["rev"]})
+            break
+    # the quarter in progress: the next report's consensus, else Yahoo's
+    nxt = (upcoming or {}).get("rev_est")
+    if not nxt:
+        q = next((r for r in (revest or []) if r["period"] == "This quarter" and r.get("avg")), None)
+        nxt = q["avg"] if q else None
+    if nxt and points:
+        points.append({"label": "Next", "estimate": nxt, "actual": None})
+    scored = sum(1 for p in points if p["estimate"] is not None and p["actual"] is not None)
+    return points, scored
+
+
+def _days_apart(a, b):
+    return abs((date.fromisoformat(a) - date.fromisoformat(b)).days)
+
+
+def _reaction(conn, ticker, day, hour):
+    """The stock's move on the first session that could react: the report
+    day itself for a before-the-open (or untimed) release, the next session
+    for an after-the-close one. None until that session's close is in."""
+    op = ">" if hour == "amc" else ">="
+    row = conn.execute(f"SELECT date, close FROM prices WHERE ticker = ? AND date {op} ? "
+                       "AND close IS NOT NULL ORDER BY date LIMIT 1", (ticker, day)).fetchone()
+    if not row:
+        return None
+    prev = conn.execute("SELECT close FROM prices WHERE ticker = ? AND date < ? "
+                        "AND close IS NOT NULL ORDER BY date DESC LIMIT 1", (ticker, row[0])).fetchone()
+    if not prev or not prev[0]:
+        return None
+    return {"date": row[0], "pct": (row[1] / prev[0] - 1) * 100}
+
+
+def _releases(cik):
+    """Earnings press releases on EDGAR: 8-Ks carrying item 2.02 (Results
+    of Operations), newest first, as (filed date, document url)."""
+    ua = os.environ.get("SEC_USER_AGENT")
+    if not (ua and cik):
+        return []
+    recent = (edgar.fetch_submissions(cik, ua) or {}).get("filings", {}).get("recent", {})
+    out = []
+    for form, filed, items, acc, doc in zip(
+            recent.get("form", []), recent.get("filingDate", []), recent.get("items", []),
+            recent.get("accessionNumber", []), recent.get("primaryDocument", [])):
+        if form == "8-K" and "2.02" in (items or ""):
+            out.append((filed, f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/"
+                               f"{acc.replace('-', '')}/{doc}"))
+    return out
+
+
+def _release_for(releases, day):
+    """The 8-K filed with a report: from the day before to 3 days after."""
+    for filed, url in releases:
+        try:
+            gap = (date.fromisoformat(filed) - date.fromisoformat(day)).days
+        except (TypeError, ValueError):
+            continue
+        if -1 <= gap <= 3:
+            return url
+    return None
+
+
+def earnings_news(conn, ticker, day=None, limit=6):
+    """Stories about this company's results: earnings words in the headline,
+    published around the report (a day before to five after) when there is
+    one, otherwise the most recent such stories in the last month."""
+    rows = [r for r in company_news(conn, ticker, days=30).get("rows", [])
+            if EARNINGS_RE.search(r["headline"])]
+    if day:
+        try:
+            d = date.fromisoformat(day)
+            near = [r for r in rows if r.get("datetime")
+                    and -1 <= (r["datetime"].date() - d).days <= 5]
+            if near:
+                return near[:limit]
+        except ValueError:
+            pass
+    return rows[:limit]
+
+
+def _earnings_data(conn, ticker):
+    """(calendar rows, eps history), each refreshed sooner when a report is
+    due or just out, so the page shows new results within the hour."""
+    today = date.today().isoformat()
+    cal, _ = companyinfo.get(conn, ticker, "fh_earnings")
+    cal = cal or []
+    # Due today (or overdue) with no actual yet: look again every 15 minutes.
+    if any(e["date"] <= today and e["eps"] is None for e in cal):
+        cal, _ = companyinfo.get(conn, ticker, "fh_earnings", max_age_days=1 / 96)
+        cal = cal or []
+    try:
+        reports.record(conn, ticker, cal)       # keep it: the free calendar forgets after a month
+    except Exception:                           # noqa: BLE001
+        pass                                    # table not created yet / DB busy
+    eps, _ = companyinfo.get(conn, ticker, "eps_history")
+    eps = list(eps or [])
+    newest = max((e["date"] for e in cal if e["eps"] is not None), default=None)
+
+    def known(rows):
+        return any(_days_apart(newest, e["date"]) <= 3 for e in rows if e["actual"] is not None)
+    if newest and not known(eps):
+        # Finnhub has a result Yahoo's history doesn't yet: refetch it (at
+        # most hourly) and add the new quarter ourselves meanwhile.
+        eps, _ = companyinfo.get(conn, ticker, "eps_history", max_age_days=1 / 24)
+        eps = list(eps or [])
+        if not known(eps):
+            c = next(e for e in cal if e["date"] == newest)
+            eps = [e for e in eps if _days_apart(newest, e["date"]) > 3]
+            eps.append({"date": newest, "estimate": c["eps_est"], "actual": c["eps"],
+                        "surprise": _surprise(c["eps"], c["eps_est"])})
+            eps.sort(key=lambda e: e["date"])
+    return cal, eps
+
+
+def _quarter_ends(conn, cik):
+    """Every fiscal quarter end we hold figures for, oldest first."""
+    return [r[0] for r in conn.execute(
+        "SELECT DISTINCT period_end FROM fundamentals WHERE cik = ? AND period_type = 'Q' "
+        "AND metric = 'revenue' ORDER BY period_end", (cik,))]
+
+
+def _quarter_for(ends, day):
+    """The quarter a report covered: the latest quarter end in the 100 days
+    before it. None when that quarter's 10-Q/10-K isn't in yet."""
+    try:
+        lo = (date.fromisoformat(day) - timedelta(days=100)).isoformat()
+    except (TypeError, ValueError):
+        return None
+    hits = [e for e in ends if lo < e < day]
+    return hits[-1] if hits else None
+
+
+def _sec_quarter(conn, cik, day):
+    """The quarter a report covers, from our own SEC figures: the latest
+    quarter ending in the 100 days before the report date. Revenue and net
+    income with growth on the same quarter a year earlier. None until the
+    10-Q/10-K is filed and ingested (usually days to weeks after the release)."""
+    lo = (date.fromisoformat(day) - timedelta(days=100)).isoformat()
+    row = conn.execute("SELECT MAX(period_end) FROM fundamentals WHERE cik = ? AND period_type = 'Q' "
+                       "AND metric = 'revenue' AND period_end > ? AND period_end < ?",
+                       (cik, lo, day)).fetchone()
+    if not row or not row[0]:
+        return None
+    end = row[0]
+    out = {"period_end": end}
+    for m in ("revenue", "net_income", "eps_diluted"):
+        cur = conn.execute("SELECT val FROM fundamentals WHERE cik = ? AND period_type = 'Q' "
+                           "AND metric = ? AND period_end = ?", (cik, m, end)).fetchone()
+        ago = conn.execute("SELECT val FROM fundamentals WHERE cik = ? AND period_type = 'Q' "
+                           "AND metric = ? AND period_end BETWEEN date(?, '-375 days') AND date(?, '-355 days') "
+                           "ORDER BY period_end DESC LIMIT 1", (cik, m, end, end)).fetchone()
+        v = cur[0] if cur else None
+        out[m] = v
+        out[m + "_yoy"] = ((v / ago[0] - 1) * 100) if v is not None and ago and ago[0] and ago[0] > 0 else None
+    return out
+
+
+@_safe
+def earnings(conn, ticker, cik):
+    """Everything for the Earnings tab: the latest result (as much of it as
+    is known -- EPS alone is still worth showing), the stock's reaction,
+    the press release on EDGAR, stories about the results, the next date,
+    and the estimate-vs-actual history."""
+    today = date.today().isoformat()
+    cal, eps = _earnings_data(conn, ticker)
+    revest, _ = companyinfo.get(conn, ticker, "rev_estimates")
+    try:
+        releases = _releases(cik)
+    except Exception:                                     # noqa: BLE001
+        releases = []                                     # EDGAR down: the rest still shows
+
+    latest = None
+    rep = [e for e in cal if e["eps"] is not None or e["rev"] is not None]
+    if rep:
+        e = rep[-1]
+        latest = {"date": e["date"], "hour": HOURS.get(e["hour"], ""), "raw_hour": e["hour"],
+                  "fq": _fq(e), "eps": e["eps"], "eps_est": e["eps_est"],
+                  "rev": e["rev"], "rev_est": e["rev_est"], "source": "Finnhub"}
+    else:
+        past = [e for e in eps if e["actual"] is not None and e["date"] <= today]
+        if past:
+            e = past[-1]
+            latest = {"date": e["date"], "hour": HOURS.get(e.get("hour"), ""),
+                      "raw_hour": e.get("hour") or "", "fq": None,
+                      "eps": e["actual"], "eps_est": e["estimate"], "rev": None, "rev_est": None,
+                      "source": "Yahoo Finance"}
+    if latest:
+        latest["eps_surprise"] = _surprise(latest["eps"], latest["eps_est"])
+        latest["rev_surprise"] = _surprise(latest["rev"], latest["rev_est"])
+        s = latest["eps_surprise"]
+        latest["beat"] = None if s is None else s >= 0
+        latest["reaction"] = _reaction(conn, ticker, latest["date"], latest["raw_hour"])
+        latest["release"] = _release_for(releases, latest["date"])
+        latest["days_ago"] = (date.today() - date.fromisoformat(latest["date"])).days
+        latest["sec_q"] = _sec_quarter(conn, cik, latest["date"])
+
+    upcoming = None
+    nxt = [e for e in cal if e["eps"] is None and e["rev"] is None and e["date"] >= today]
+    if nxt:
+        e = nxt[0]
+        upcoming = {"date": e["date"], "hour": HOURS.get(e["hour"], ""), "fq": _fq(e),
+                    "quarter": e.get("quarter"), "year": e.get("year"),
+                    "eps_est": e["eps_est"], "rev_est": e["rev_est"]}
+    else:
+        fut = [e for e in eps if e["actual"] is None and e["date"] >= today]
+        if fut:
+            upcoming = {"date": fut[0]["date"], "hour": "", "fq": None,
+                        "eps_est": fut[0]["estimate"], "rev_est": None}
+    if upcoming:
+        upcoming["days"] = (date.fromisoformat(upcoming["date"]) - date.today()).days
+    if latest and not latest["fq"] and upcoming:
+        latest["fq"] = _previous_fq(latest["date"], upcoming)
+    # The next report leads once it is nearer than the last one is old:
+    # by then the last quarter's numbers are the background, not the news.
+    d_next_first = bool(latest and upcoming and upcoming["days"] < latest["days_ago"])
+
+    hist = eps[-24:]
+    eps_points = [{"label": _qlabel(e["date"]), "estimate": e["estimate"], "actual": e["actual"]}
+                  for e in hist]
+    ends = _quarter_ends(conn, cik)
+    rev_points, rev_scored = _revenue_points(conn, ticker, cik, ends, upcoming, revest)
+    beats = [e for e in hist if e["estimate"] is not None and e["actual"] is not None]
+    table = [{**e, "surprise": _surprise(e["actual"], e["estimate"]),
+              "release": _release_for(releases, e["date"]),
+              "period_end": _quarter_for(ends, e["date"])}
+             for e in reversed(hist) if e["actual"] is not None]
     return {
+        "latest": latest, "upcoming": upcoming, "next_first": d_next_first,
+        "news": earnings_news(conn, ticker, latest["date"] if latest else None),
         "eps_svg": est_actual_svg(eps_points), "rev_svg": est_actual_svg(rev_points, money=True),
-        "eps_rows": list(reversed(eps)), "rev_estimates": revest or [],
+        "rev_scored": rev_scored,
+        "table": table[:12], "rev_estimates": revest or [],
         "beat_rate": (sum(e["actual"] >= e["estimate"] for e in beats), len(beats)) if beats else None,
+        "sec": bool(os.environ.get("SEC_USER_AGENT")), "cik": cik,
     }
 
 

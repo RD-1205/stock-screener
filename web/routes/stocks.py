@@ -128,10 +128,12 @@ COMPANY_PANELS = {
     "analysts": lambda conn, t, cik: companypage.analysts(conn, t),
     "analysis": lambda conn, t, cik: companypage.analysis(conn, t),
     "earnings": lambda conn, t, cik: companypage.earnings(conn, t, cik),
+    "earnings_card": lambda conn, t, cik: companypage.earnings(conn, t, cik),
     "holders": lambda conn, t, cik: companypage.holders(conn, t),
     "news": lambda conn, t, cik: companypage.company_news(conn, t),
     "timeline": lambda conn, t, cik: companypage.timeline(conn, t, cik),
 }
+PANEL_SHARED = {"earnings_card": "earnings"}
 _panel_cache = {}
 PANEL_TTL = 900
 
@@ -148,9 +150,13 @@ def company_panel(request: Request, ticker: str, name: str):
                        (ticker.upper(),)).fetchone()
     if not row:
         raise HTTPException(404)
-    key, now = (row["ticker"], name), time.monotonic()
+    # The Overview earnings card and the Earnings tab share one copy, kept
+    # only 5 minutes so a just-posted result shows up quickly.
+    shared = PANEL_SHARED.get(name, name)
+    ttl = 300 if shared == "earnings" else PANEL_TTL
+    key, now = (row["ticker"], shared), time.monotonic()
     hit = _panel_cache.get(key)
-    if hit and now - hit[0] < PANEL_TTL:
+    if hit and now - hit[0] < ttl:
         data = hit[1]
     else:
         data = COMPANY_PANELS[name](conn, row["ticker"], row["cik"])

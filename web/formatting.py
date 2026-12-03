@@ -82,6 +82,19 @@ def et_stamp(ts, with_date=True):
 
 
 templates.env.filters["et_stamp"] = et_stamp
+
+
+def et_date(iso):
+    """'2026-12-02' -> 'Dec 2, 2026'. Anything unparseable comes back as is."""
+    from datetime import date
+    try:
+        d = date.fromisoformat(str(iso)[:10])
+    except (TypeError, ValueError):
+        return iso or ""
+    return f"{d.strftime('%b')} {d.day}, {d.year}"
+
+
+templates.env.filters["et_date"] = et_date
 templates.env.filters["money"] = fmt_money
 templates.env.filters["usd"] = fmt_usd
 templates.env.filters["qty"] = fmt_count

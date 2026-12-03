@@ -31,6 +31,9 @@ TTL_DAYS = {
     "fh_profile": 30, "yh_profile": 30,
     "analyst": 1, "targets": 1, "firm_ratings": 1, "eps_history": 1, "rev_estimates": 1,
     "holders": 7,
+    # The report dates and results around now. Short, because the point is
+    # to show a company's numbers within the hour of it posting them.
+    "fh_earnings": 1 / 24,
 }
 
 
@@ -175,12 +178,38 @@ def fetch_eps_history(ticker):
         return None
     rows = []
     for ts, r in df.iterrows():
-        rows.append({"date": ts.strftime("%Y-%m-%d"),
+        # Yahoo stamps the release time (New York): 16:00 or later is after
+        # the close, before 9:30 is before the open.
+        hm = ts.hour * 60 + ts.minute
+        hour = "amc" if hm >= 16 * 60 else "bmo" if 0 < hm < 9 * 60 + 30 else ""
+        rows.append({"date": ts.strftime("%Y-%m-%d"), "hour": hour,
                      "estimate": _clean(r.get("EPS Estimate")),
                      "actual": _clean(r.get("Reported EPS")),
                      "surprise": _clean(r.get("Surprise(%)"))})
     rows = [r for r in rows if r["estimate"] is not None or r["actual"] is not None]
     rows.sort(key=lambda r: r["date"])
+    return rows or None
+
+
+def fetch_fh_earnings(ticker):
+    """This company's recent and upcoming reports from Finnhub's earnings
+    calendar: date, timing, fiscal quarter, and EPS + revenue estimate and
+    actual. Free tier only looks back about two months, so this is "the
+    latest result and the next date"; the long EPS history is Yahoo's."""
+    from datetime import date
+    today = date.today()
+    r = _finnhub("calendar/earnings", symbol=ticker,
+                 **{"from": (today - timedelta(days=75)).isoformat(),
+                    "to": (today + timedelta(days=120)).isoformat()})
+    if r is None:
+        return None
+    rows = [{
+        "date": e.get("date"), "hour": e.get("hour") or "",
+        "quarter": e.get("quarter"), "year": e.get("year"),
+        "eps_est": _clean(e.get("epsEstimate")), "eps": _clean(e.get("epsActual")),
+        "rev_est": _clean(e.get("revenueEstimate")), "rev": _clean(e.get("revenueActual")),
+    } for e in r.get("earningsCalendar") or [] if e.get("date")]
+    rows.sort(key=lambda e: e["date"])
     return rows or None
 
 
@@ -233,7 +262,7 @@ FETCHERS = {
     "fh_profile": fetch_fh_profile, "yh_profile": fetch_yh_profile,
     "analyst": fetch_analyst, "targets": fetch_targets, "firm_ratings": fetch_firm_ratings,
     "eps_history": fetch_eps_history, "rev_estimates": fetch_rev_estimates,
-    "holders": fetch_holders,
+    "holders": fetch_holders, "fh_earnings": fetch_fh_earnings,
 }
 
 
@@ -247,26 +276,28 @@ def _read(conn, ticker, kind):
         return None                                      # table not created yet
 
 
-def _fresh(row, kind):
+def _fresh(row, kind, max_age_days=None):
     if not row:
         return False
     try:
         at = datetime.fromisoformat(row[0])
     except (TypeError, ValueError):
         return False
-    return _now() - at < timedelta(days=TTL_DAYS.get(kind, 1))
+    days = TTL_DAYS.get(kind, 1) if max_age_days is None else max_age_days
+    return _now() - at < timedelta(days=days)
 
 
-def get(conn, ticker, kind, fetch=True):
+def get(conn, ticker, kind, fetch=True, max_age_days=None):
     """The cached value for one kind, fetching it first if stale.
 
     Returns (value, fetched_at). value is None when the source has nothing
     or nothing could be fetched yet; a stale copy beats no copy when the
-    source is down.
+    source is down. `max_age_days` overrides the kind's usual freshness
+    window for one call (e.g. "results are due today, look again sooner").
     """
     ticker = ticker.upper()
     row = _read(conn, ticker, kind)
-    if _fresh(row, kind) or not fetch:
+    if _fresh(row, kind, max_age_days) or not fetch:
         return (json.loads(row[1]) if row and row[1] else None), (row[0] if row else None)
     try:
         value = FETCHERS[kind](ticker)

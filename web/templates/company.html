@@ -50,6 +50,7 @@
 <nav class="subnav" aria-label="Sections" data-page-tabs>
   <a href="#overview">Overview</a>
   <a href="#financials">Financials</a>
+  <a href="#earnings">Earnings</a>
   <a href="#shareholding">Shareholding</a>
   <a href="#analysis">Analysis</a>
 </nav>
@@ -116,10 +117,10 @@
   </div>
 </section>
 
-<section id="earnings" class="lazy-section">
-  <h2>Earnings history</h2>
-  <div hx-get="/stocks/{{ c['ticker'] }}/panel/earnings" hx-trigger="revealed" hx-swap="outerHTML">
-    <div class="panel lazy-loading dim">Loading earnings history…</div>
+<section id="earnings-summary" class="lazy-section">
+  <h2>Earnings</h2>
+  <div hx-get="/stocks/{{ c['ticker'] }}/panel/earnings_card" hx-trigger="revealed" hx-swap="outerHTML">
+    <div class="panel lazy-loading dim">Loading earnings…</div>
   </div>
 </section>
 
@@ -206,6 +207,15 @@
   </div>
 </section>
 </div>{# /financials #}
+
+<div id="earnings" class="page-group">
+<section id="earnings-detail" class="lazy-section major">
+  <h2 class="major-h">Earnings</h2>
+  <div hx-get="/stocks/{{ c['ticker'] }}/panel/earnings" hx-trigger="tab-shown once" hx-swap="outerHTML">
+    <div class="panel lazy-loading dim">Loading earnings…</div>
+  </div>
+</section>
+</div>{# /earnings #}
 
 <div id="shareholding" class="page-group">
 <section id="holders" class="lazy-section major">

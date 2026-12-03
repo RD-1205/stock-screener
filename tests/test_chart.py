@@ -206,18 +206,26 @@ def test_quote_provider_switches_on_key():
     os.environ["FINNHUB_API_KEY"] = "test-key"
     try:
         assert quotes.provider() == "finnhub"
+        real_open = quotes.market_open
+        quotes.market_open = lambda now=None: True
         assert quotes.label() == "Near real-time"
+        quotes.market_open = lambda now=None: False
+        assert quotes.label() == "Market closed"
+        quotes.market_open = real_open
     finally:
         os.environ.pop("FINNHUB_API_KEY")
     print("  OK  provider switches to finnhub when a key is present")
 
 
 def test_quote_says_when_it_traded():
-    """A fresh trade is 'Near real-time'; one older than 15 minutes (market
-    closed) is 'Last trade'. Either way the trade time comes along."""
+    """A fresh trade is 'Near real-time'; one older than 15 minutes while the
+    market is open is 'Last trade'; outside market hours it's 'Market closed'.
+    Either way the trade time comes along."""
     import json as _json, time as _time, urllib.request as _req
     from web.formatting import et_stamp
     real = _req.urlopen
+    real_open = quotes.market_open
+    quotes.market_open = lambda now=None: True
 
     def fake(ts):
         class R:
@@ -231,12 +239,38 @@ def test_quote_says_when_it_traded():
         assert q["label"] == "Near real-time" and q["ts"]
         _req.urlopen = fake(int(_time.time()) - 3600)
         assert quotes._finnhub_quote("MODT", "k")["label"] == "Last trade"
+        quotes.market_open = lambda now=None: False
+        q = quotes._finnhub_quote("MODT", "k")
+        assert q["label"] == "Market closed" and q["ts"]
     finally:
         _req.urlopen = real
+        quotes.market_open = real_open
     # 2026-12-02 17:14:05 UTC is 12:14 PM in New York
     assert et_stamp(1796231645) == "Dec 2, 2026 · 12:14 PM ET"
     assert et_stamp(1796231645, False) == "12:14 PM ET" and et_stamp(None) == ""
-    print("  OK  fresh vs last-trade label; New York time stamp")
+    print("  OK  fresh / last-trade / market-closed label; New York time stamp")
+
+
+def test_market_hours_follow_the_nyse_calendar():
+    from datetime import date, datetime
+    from zoneinfo import ZoneInfo
+    ny = ZoneInfo("America/New_York")
+    at = lambda *a: datetime(*a, tzinfo=ny)
+    assert quotes.market_open(at(2026, 12, 2, 12, 14))            # Wednesday midday
+    assert not quotes.market_open(at(2026, 12, 2, 9, 29))         # before the bell
+    assert quotes.market_open(at(2026, 12, 2, 9, 30))
+    assert not quotes.market_open(at(2026, 12, 2, 16, 0))         # closing bell
+    assert not quotes.market_open(at(2026, 12, 5, 12, 0))         # Saturday
+    assert not quotes.market_open(at(2026, 11, 26, 12, 0))        # Thanksgiving
+    assert not quotes.market_open(at(2026, 4, 3, 12, 0))          # Good Friday
+    assert not quotes.market_open(at(2026, 7, 3, 12, 0))          # July 4 on Sat -> Fri
+    # Same instant expressed in UTC is still judged in New York time.
+    assert quotes.market_open(datetime(2026, 12, 2, 17, 14, tzinfo=ZoneInfo("UTC")))
+    h = quotes.nyse_holidays(2027)
+    assert date(2027, 12, 24) in h and date(2027, 6, 18) in h      # Christmas/Juneteenth on Sat
+    assert date(2027, 1, 18) in h and date(2027, 3, 26) in h       # MLK, Good Friday
+    assert all(d.year == 2028 for d in quotes.nyse_holidays(2028))  # Jan 1 2028 is a Sat: not moved back
+    print("  OK  market hours: session times, weekends, NYSE holidays")
 
 
 # ----------------------------------------------------------- page structure
@@ -416,25 +450,29 @@ def test_ratio_history_is_per_period():
     print(f"  OK  ratio history: {len(names)} ratios x {len(r['periods'])} years")
 
 
-def test_page_is_four_groups():
-    """Overview (chart to news, with a small consensus card), then
-    Financials, Shareholding and Analysis -- the section bar lists just those."""
+def test_page_is_five_groups():
+    """Overview (chart to news, with small consensus and earnings cards),
+    then Financials, Earnings, Shareholding and Analysis -- the section bar
+    lists just those."""
     c, _ = setup()
     html = c.get("/stocks/MODT").text
     nav = html[html.index('class="subnav"'):html.index("</nav>", html.index('class="subnav"'))]
-    assert [x.split('"')[0] for x in nav.split('href="#')[1:]] ==         ["overview", "financials", "shareholding", "analysis"]
+    assert [x.split('"')[0] for x in nav.split('href="#')[1:]] ==         ["overview", "financials", "earnings", "shareholding", "analysis"]
     assert "data-page-tabs" in nav, "the bar switches tabs, it doesn't scroll"
     at = [html.index(m) for m in ('id="overview"', 'data-chart="MODT"', 'id="analysts"',
-                                  'id="company-news"', 'id="financials"', 'id="statements"',
+                                  'id="earnings-summary"', 'id="company-news"', 'id="financials"',
+                                  'id="statements"', 'id="earnings"', 'id="earnings-detail"',
                                   'id="shareholding"', 'id="holders"', 'id="analysis"',
                                   'id="analysis-detail"')]
     assert at == sorted(at), "sections out of order"
-    assert html.count('class="page-group"') == 4
+    assert html.count('class="page-group"') == 5
     # each tab is its own container: Financials isn't inside Overview
     ov = html[html.index('id="overview"'):html.index('id="financials"')]
     assert 'id="statements"' not in ov and "data-chart=" in ov
     assert 'panel/analysis" hx-trigger="tab-shown once"' in html, "loads when its tab opens"
-    print("  OK  four tabs: Overview, Financials, Shareholding, Analysis")
+    assert 'panel/earnings" hx-trigger="tab-shown once"' in html
+    assert 'panel/earnings_card" hx-trigger="revealed"' in ov, "small earnings card on Overview"
+    print("  OK  five tabs: Overview, Financials, Earnings, Shareholding, Analysis")
 
 
 def test_financials_is_one_table_with_views():

@@ -35,7 +35,7 @@
             <th scope="col"{% if ns.w %} style="width: calc({{ [ns.w, 32]|min }}ch + 72px); min-width: calc({{ [ns.w, 32]|min }}ch + 72px)"{% endif %}>Metric</th>
             {% for p in data.period_labels %}
               {# equal year columns, so a view's narrower figures can't shift them #}
-              <th scope="col"{% if ns.w %} style="width: {{ (100 / data.period_labels|length)|round(2) }}%"{% endif %}>{{ p }}</th>
+              <th scope="col"{% if data.periods %} data-period="{{ data.periods[loop.index0] }}"{% endif %}{% if ns.w %} style="width: {{ (100 / data.period_labels|length)|round(2) }}%"{% endif %}>{{ p }}</th>
             {% endfor %}
           </tr>
         </thead>

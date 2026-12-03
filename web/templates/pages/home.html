@@ -4,23 +4,42 @@
 
 {% block content %}
 {#
-  Home: index strip -> heatmap -> movers / earnings / mood -> headlines.
+  Home: hero (pitch + search, mood gauge on the right) -> index strip ->
+  heatmap -> movers / earnings -> headlines.
   Every block is real data and hides or says so when its source is down --
   no placeholder numbers anywhere.
 #}
 
 <section class="home-hero">
-  <div>
+  <div class="home-hero-main">
     <h1>Screen the market as it actually was</h1>
     <p class="sub">US fundamentals parsed straight from SEC filings, filing dates
       kept, so any screen replays against a past date.
       {% if total %}<span class="mono">{{ "{:,}".format(total) }}</span> companies covered.{% endif %}</p>
+    <form action="/search" method="get" role="search" class="home-search">
+      <input type="search" name="q" data-search-input autocomplete="off"
+             placeholder="Search a company or ticker — Apple, AAPL…" aria-label="Search companies">
+      <button type="submit">Search</button>
+    </form>
   </div>
-  <form action="/search" method="get" role="search" class="home-search">
-    <input type="search" name="q" data-search-input autocomplete="off"
-           placeholder="Search a company or ticker — Apple, AAPL…" aria-label="Search companies">
-    <button type="submit">Search</button>
-  </form>
+
+  {# The market's mood at a glance, top right. Hover a colour for what it means. #}
+  <aside class="panel mood-card mood-hero" aria-label="Market mood">
+    <div class="mood-hero-head">
+      <span class="sub-h">Market mood</span>
+      <a class="dim" href="/methodology#mood"
+         title="{% if mood %}{{ mood.components.available_of_7 }} of 7 CNN-style components, from {{ mood.universe_size }} priced companies, {{ mood.date }}{% endif %}">How →</a>
+    </div>
+    {% if mood %}
+      {{ mood_svg|safe }}
+      <div class="mood-readout" title="{{ zone_description(mood.zone_slug) }}">
+        <span class="mono">{{ '%.0f'|format(mood.composite) }}</span>
+        <div>{{ mood.zone_label }}</div>
+      </div>
+    {% else %}
+      <p class="dim">Not computed yet.</p>
+    {% endif %}
+  </aside>
 </section>
 
 <div class="index-strip-wrap">
@@ -57,17 +76,20 @@
         <ul class="earnings-list">
           {% for e in earnings %}
             <li>
-              <a class="mono with-logo" href="/stocks/{{ e.symbol }}">{{ logo(e.symbol, 18) }}{{ e.symbol }}</a>
-              <span class="earnings-name">{{ e.name }}</span>
-              {% if e.reported and e.eps_est is not none %}
-                {% set beat = e.eps >= e.eps_est %}
-                <span class="chg-pill {{ 'up' if beat else 'down' }}"
-                      title="EPS {{ e.eps }} vs {{ e.eps_est }} estimate">{{ 'Beat' if beat else 'Miss' }}</span>
-              {% elif e.reported %}
-                <span class="chg-pill">Reported</span>
-              {% else %}
-                <span class="dim earnings-when">{{ {'bmo': 'Before open', 'amc': 'After close'}.get(e.hour, 'Today') }}</span>
-              {% endif %}
+              {# The whole row opens the company's Earnings tab. #}
+              <a class="earnings-row" href="/stocks/{{ e.symbol }}#earnings"
+                 {% if e.reported and e.eps is not none %}title="EPS ${{ '%.2f'|format(e.eps) }}{% if e.eps_est is not none %} vs ${{ '%.2f'|format(e.eps_est) }} estimate{% endif %}{% if e.rev %} · revenue {{ e.rev|money }}{% endif %}"{% endif %}>
+                <span class="mono with-logo">{{ logo(e.symbol, 18) }}{{ e.symbol }}</span>
+                <span class="earnings-name">{{ e.name }}</span>
+                {% if e.reported and e.eps_est is not none %}
+                  {% set beat = e.eps >= e.eps_est %}
+                  <span class="chg-pill {{ 'up' if beat else 'down' }}">{{ 'Beat' if beat else 'Miss' }}</span>
+                {% elif e.reported %}
+                  <span class="chg-pill">Reported</span>
+                {% else %}
+                  <span class="dim earnings-when">{{ {'bmo': 'Before open', 'amc': 'After close'}.get(e.hour, 'Today') }}</span>
+                {% endif %}
+              </a>
             </li>
           {% endfor %}
         </ul>
@@ -78,27 +100,6 @@
     </div>
   </div>
 
-  <div>
-    <div class="section-title"><h2>Market mood</h2>
-      {% if mood %}<span class="dim mono" style="font-size:var(--fs-xs)">{{ mood.date }}</span>{% endif %}</div>
-    {% if mood %}
-      <div class="panel mood-card">
-        {{ mood_svg|safe }}
-        <div class="mood-readout">
-          <span class="mono">{{ '%.0f'|format(mood.composite) }}</span>
-          <div>{{ mood.zone_label }}</div>
-        </div>
-        <p id="mood-zone-caption" class="dim" data-default-label="{{ mood.zone_label }}"
-           data-default-desc="{{ zone_description(mood.zone_slug) }}">
-          <strong>{{ mood.zone_label }}</strong> — {{ zone_description(mood.zone_slug) }}</p>
-        <p class="dim panel-foot">
-          {{ mood.components.available_of_7 }} of 7 CNN-style components, from
-          {{ mood.universe_size }} priced companies. <a href="/methodology#mood">How →</a></p>
-      </div>
-    {% else %}
-      <div class="panel dim">Not computed yet.</div>
-    {% endif %}
-  </div>
 </section>
 
 <section class="home-section">

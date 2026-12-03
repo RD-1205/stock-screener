@@ -328,6 +328,26 @@ The highest-craft component on the site. Requirements:
   correctly in the data layer; the UI should explain the decision rather than
   hide it. This is a trust feature, not an edge case.
 
+## 4.4a One design language — reuse, never re-invent
+
+Every new piece of UI reuses the component that already does the same job.
+If a variant is truly needed, extend the shared class; never write a parallel
+one-off style.
+
+- **Tabs — switch *what* you're looking at** (an index, a list, a view, a
+  breakdown): text tabs with a 2px gold underline on the chosen one, over a
+  1px rule. One rule set in `base.css`: `.tabs`/`.tab` (heatmap, movers, News,
+  Markets, earnings history), `.fin-tabs` (Financials views) and
+  `.fin-bd-tabs` (revenue Product / Region) all render identically. The
+  company page's section bar uses the same underline.
+- **Segmented buttons — change a *setting* of the same thing**
+  (Annual / Quarterly, chart range 1D…MAX): `.seg-toggle`. Not tabs.
+- **Tables** follow `.fin-table`: rows nested under a total (breakdowns) keep
+  the table's own type and colours, only indented. Small annotations under a
+  figure (growth %, share %) use the same small line under the value.
+- **Pills** (`.chg-pill`) are for a status or a move (Beat / Miss, +2.1%),
+  never for navigation.
+
 ## 4.5 States
 
 Every async surface needs four designed states: loading, empty, error, and

@@ -12,8 +12,9 @@ A thin adapter with a fallback:
 
 Every quote carries a `label` and, from Finnhub, `ts` (the trade's unix
 time), so the UI always says how current a figure is rather than implying
-it: "Near real-time" while trades are fresh, "Last trade" once the newest
-one is more than 15 minutes old (market closed, halted, thin trading).
+it: "Near real-time" while trades are fresh, "Market closed" outside NYSE
+hours (nights, weekends, holidays), and "Last trade" when the market is open
+but the newest trade is over 15 minutes old (halted, thin trading).
 """
 
 import json
@@ -28,6 +29,7 @@ FINNHUB_URL = "https://finnhub.io/api/v1/quote?symbol={sym}&token={key}"
 LABELS = {
     "finnhub": "Near real-time",
     "stale": "Last trade",
+    "closed": "Market closed",
     "close": "At close",
 }
 FRESH_SECS = 15 * 60    # newer than this is "Near real-time"
@@ -36,13 +38,85 @@ _cache = {}
 CACHE_TTL = 30          # seconds; pages poll every 60s, so a poll never sees a quote older than 30s
 
 
+def _nth_weekday(year, month, weekday, n):
+    """The nth (1-based; -1 = last) given weekday (Mon=0) of a month."""
+    from datetime import date, timedelta
+    if n > 0:
+        d = date(year, month, 1)
+        d += timedelta(days=(weekday - d.weekday()) % 7)
+        return d + timedelta(weeks=n - 1)
+    nxt = date(year + (month == 12), month % 12 + 1, 1)
+    d = nxt - timedelta(days=1)
+    return d - timedelta(days=(d.weekday() - weekday) % 7)
+
+
+def _easter(year):
+    """Gregorian Easter Sunday (anonymous algorithm)."""
+    from datetime import date
+    a, b, c = year % 19, year // 100, year % 100
+    d, e = b // 4, b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    month = (h + l - 7 * m + 114) // 31
+    return date(year, month, (h + l - 7 * m + 114) % 31 + 1)
+
+
+def nyse_holidays(year):
+    """Full-day NYSE closures. Fixed-date holidays on a Saturday are observed
+    the Friday before, on a Sunday the Monday after -- except New Year's Day,
+    which the NYSE does not move back into the previous year."""
+    from datetime import date, timedelta
+
+    def observed(d, back=True):
+        if d.weekday() == 5:
+            return d - timedelta(days=1) if back else None
+        if d.weekday() == 6:
+            return d + timedelta(days=1)
+        return d
+
+    days = {
+        observed(date(year, 1, 1), back=False),
+        _nth_weekday(year, 1, 0, 3),               # Martin Luther King Jr. Day
+        _nth_weekday(year, 2, 0, 3),               # Washington's Birthday
+        _easter(year) - timedelta(days=2),         # Good Friday
+        _nth_weekday(year, 5, 0, -1),              # Memorial Day
+        observed(date(year, 6, 19)),               # Juneteenth
+        observed(date(year, 7, 4)),                # Independence Day
+        _nth_weekday(year, 9, 0, 1),               # Labor Day
+        _nth_weekday(year, 11, 3, 4),              # Thanksgiving
+        observed(date(year, 12, 25)),              # Christmas
+    }
+    days.discard(None)
+    return days
+
+
+def market_open(now=None):
+    """True during the NYSE regular session: 9:30-16:00 New York time on a
+    weekday that isn't a market holiday. (Half-day early closes are treated
+    as full days; a quote then just reads "Last trade" for those hours.)"""
+    from datetime import datetime, time as dtime
+    from zoneinfo import ZoneInfo
+    ny = ZoneInfo("America/New_York")
+    t = (now or datetime.now(ny)).astimezone(ny)
+    if t.weekday() >= 5 or t.date() in nyse_holidays(t.year):
+        return False
+    return dtime(9, 30) <= t.time() < dtime(16, 0)
+
+
 def provider():
     """finnhub when a key is present, otherwise last close. No config needed."""
     return "finnhub" if os.environ.get("FINNHUB_API_KEY") else "close"
 
 
 def label():
-    return LABELS[provider()]
+    p = provider()
+    if p == "finnhub" and not market_open():
+        return LABELS["closed"]
+    return LABELS[p]
 
 
 def _finnhub_quote(symbol, key, timeout=8):
@@ -60,8 +134,10 @@ def _finnhub_quote(symbol, key, timeout=8):
     if d.get("t"):
         ts = int(d["t"])
         as_of = datetime.fromtimestamp(ts, tz=timezone.utc).date().isoformat()
-        if time.time() - ts > FRESH_SECS:
-            label = LABELS["stale"]
+    if not market_open():
+        label = LABELS["closed"]
+    elif ts and time.time() - ts > FRESH_SECS:
+        label = LABELS["stale"]
     return {
         "price": float(d["c"]),
         "change": float(d.get("d") or 0.0),
