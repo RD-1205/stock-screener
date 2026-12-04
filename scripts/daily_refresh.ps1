@@ -17,6 +17,13 @@
 # No edits are needed after copying: $root falls back to the repo path when
 # the script is not sitting inside the repo.
 #
+# The task's action must launch PowerShell through a headless console:
+#   conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\.us-screener\daily_refresh.ps1"
+# not `powershell.exe -WindowStyle Hidden`. Windows 11 hands a new console
+# window to Windows Terminal, which closed it within seconds of starting:
+# 15 of 29 starts between 2026-11-29 and 2026-12-03 died with 0xC000013A
+# (console closed) before Python ran, and the log shows only their "=====" line.
+#
 # The log is written next to that copy, at
 #   %USERPROFILE%\.us-screener\logs\daily_refresh.log
 # because the old job's only log lived inside the repo, so when the task

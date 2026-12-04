@@ -343,6 +343,29 @@ def test_refresh_endpoint_and_footer_show_data_freshness():
     print(f"  OK  /api/refresh and the footer report prices through {d['freshness']['prices_through']}")
 
 
+def test_a_ticker_yahoo_left_behind_gets_its_close_from_finnhub():
+    """SNDK, 2026-12-03: Yahoo returned nothing after Nov 19, so the site showed
+    a stale close. The session's close and the one before come from the quote."""
+    conn, _ = make_db()
+    conn.execute("DELETE FROM prices")
+    rows = [("AAA", "2026-12-02", 1, 1, 1, 10.0, 5), ("AAA", "2026-12-03", 1, 1, 1, 11.0, 5),
+            ("BBB", "2026-12-02", 1, 1, 1, 20.0, 5), ("BBB", "2026-12-03", 1, 1, 1, 21.0, 5),
+            ("SNDK", "2026-12-02", 87, 89, 86, 88.26, 9)]
+    conn.executemany("INSERT INTO prices VALUES (?,?,?,?,?,?,?)", rows)
+    t_close = 1796331600                      # 2026-12-03 16:00 New York
+    quotes = {"SNDK": {"c": 101.12, "o": 93.73, "h": 102.91, "l": 93.67, "pc": 90.07, "t": t_close},
+              "OLD": {"c": 5.0, "pc": 5.0, "t": t_close - 86400 * 30}}
+    n = refresh.fill_gaps_from_quotes(conn, ["AAA", "BBB", "SNDK"], lambda *_: None,
+                                      quote=lambda s: quotes.get(s, {}), pause=0, min_tickers=2)
+    assert n == 1
+    got = [tuple(r) for r in conn.execute(
+        "SELECT date, open, close, volume FROM prices WHERE ticker='SNDK' ORDER BY date")]
+    assert got == [("2026-12-02", 87, 90.07, 9), ("2026-12-03", 93.73, 101.12, None)], got
+    assert refresh.fill_gaps_from_quotes(conn, ["SNDK"], lambda *_: None, quote=lambda s: None,
+                                         pause=0, min_tickers=2) == 0, "up to date: nothing to fill"
+    print("  OK  a ticker Yahoo left behind takes the session's close from Finnhub's quote")
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     failed = 0

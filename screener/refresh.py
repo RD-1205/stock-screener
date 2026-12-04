@@ -140,6 +140,58 @@ def step_index_levels(conn, log):
     return "ok", f"{stored['bars']:,} bars"
 
 
+QUOTE_FILL_MAX = 55              # Finnhub free tier: 60 calls a minute
+
+
+def _quote(symbol):
+    from . import companyinfo
+    return companyinfo._finnhub("quote", symbol=symbol)
+
+
+def fill_gaps_from_quotes(conn, tickers, log, quote=_quote, pause=1.05, min_tickers=50):
+    """Yahoo sometimes stops returning bars for a ticker while the market keeps
+    trading it (SNDK, 2026-12: nothing after Nov 19, NaN rows since), so the
+    site showed a two-week-old close. For each ticker missing the newest
+    session the rest of the market has, take the close from Finnhub's quote,
+    and its previous close for the session before. Returns how many tickers
+    were filled."""
+    from zoneinfo import ZoneInfo
+    sessions = [r[0] for r in conn.execute(
+        "SELECT date FROM prices GROUP BY date HAVING COUNT(*) >= ? ORDER BY date DESC LIMIT 2",
+        (min_tickers,))]
+    if not sessions:
+        return 0
+    last, before = sessions[0], (sessions[1] if len(sessions) > 1 else None)
+    wanted = set(tickers)
+    stale = [t for t, d in conn.execute("SELECT ticker, MAX(date) FROM prices GROUP BY ticker")
+             if t in wanted and d < last]
+    filled = 0
+    for i, t in enumerate(stale[:QUOTE_FILL_MAX]):
+        if i and pause:
+            time.sleep(pause)
+        try:
+            q = quote(t)
+        except Exception:                                    # noqa: BLE001
+            continue
+        if q is None:
+            return filled                                    # no FINNHUB_API_KEY
+        if not q.get("c") or not q.get("t"):
+            continue                                         # Finnhub doesn't know it either
+        day = datetime.fromtimestamp(q["t"], ZoneInfo("America/New_York")).date().isoformat()
+        if day != last:
+            continue                                         # its last trade isn't that session
+        prices.store(conn, [(t, last, q.get("o"), q.get("h"), q.get("l"), q["c"], None)])
+        if before and q.get("pc"):                           # fix the close only, keep the rest of the bar
+            conn.execute("INSERT INTO prices (ticker, date, close) VALUES (?, ?, ?) "
+                         "ON CONFLICT(ticker, date) DO UPDATE SET close = excluded.close",
+                         (t, before, q["pc"]))
+            conn.commit()
+        filled += 1
+    if filled:
+        log(f"  prices: {filled} of {len(stale)} tickers Yahoo left behind filled from Finnhub")
+    return filled
+
+
 def step_prices(conn, log):
     tickers = _price_tickers(conn)
     if not tickers:
@@ -177,8 +229,11 @@ def step_prices(conn, log):
         log(f"  prices: {len(unpriced)} unpriced tickers, pulling full history")
         prices.fetch_yfinance_batch(unpriced, period="max", on_chunk=store_full, keep=False)
 
+    filled = fill_gaps_from_quotes(conn, tickers, log)
     latest.rebuild(conn)          # movers, heatmaps and lists read this, not the history
     detail = f"{stored['bars']:,} bars"
+    if filled:
+        detail += f", {filled} filled from Finnhub"
     if rebase:
         detail += f", {len(rebase)} re-adjusted"
     if unpriced:
