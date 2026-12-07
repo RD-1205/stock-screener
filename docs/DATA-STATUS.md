@@ -1,6 +1,6 @@
 # Data status
 
-Written by the nightly refresh at 2026-12-06 00:40 (local time).
+Written by the nightly refresh at 2026-12-06 23:49 (local time).
 Prices are end-of-day from Yahoo Finance; fundamentals are SEC EDGAR XBRL.
 
 | | |
@@ -31,6 +31,7 @@ Companies with market cap of $2B or more, close vs the previous close.
 
 | Started | Outcome |
 |---|---|
+| 2026-12-06 23:36:41 | ok |
 | 2026-12-05 21:21:23 | ok |
 | 2026-12-05 11:48:44 | ok |
 | 2026-12-03 22:03:46 | ok |
@@ -44,4 +45,3 @@ Companies with market cap of $2B or more, close vs the previous close.
 | 2026-12-01 20:00:01 | did not finish |
 | 2026-12-01 19:31:11 | did not finish |
 | 2026-12-01 00:00:01 | ok |
-| 2026-11-30 00:21:12 | ok |
