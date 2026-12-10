@@ -1,36 +1,37 @@
 # Data status
 
-Written by the nightly refresh at 2026-12-08 22:27 (local time).
+Written by the nightly refresh at 2026-12-09 19:10 (local time).
 Prices are end-of-day from Yahoo Finance; fundamentals are SEC EDGAR XBRL.
 
 | | |
 |---|---|
-| Prices through | 2026-12-08 |
-| Tickers priced that day | 1,119 |
+| Prices through | 2026-12-09 |
+| Tickers priced that day | 1,094 |
 | Companies with fundamentals | 1,136 |
-| Market mood (2026-12-08) | 40 / 100, Neutral (3 of 7 components) |
+| Market mood (2026-12-09) | 47 / 100, Neutral (3 of 7 components) |
 
-## Biggest moves on 2026-12-08
+## Biggest moves on 2026-12-09
 
 Companies with market cap of $2B or more, close vs the previous close.
 
 | Ticker | Company | Close | Change |
 |---|---|--:|--:|
-| WLY | JOHN WILEY & SONS, INC. | 53.32 | +13.3% |
-| LUMN | Lumen Technologies, Inc. | 4.27 | +13.3% |
-| CHTR | CHARTER COMMUNICATIONS, INC. /MO/ | 178.39 | +11.5% |
-| APP | AppLovin Corp | 433.38 | +11.4% |
-| FTNT | Fortinet, Inc. | 184.56 | +9.6% |
-| THO | THOR INDUSTRIES INC | 68.08 | -7.2% |
-| AZO | AUTOZONE INC | 3,018.95 | -6.7% |
-| JKHY | JACK HENRY & ASSOCIATES INC | 162.39 | -6.5% |
-| ALB | ALBEMARLE CORP | 79.71 | -5.6% |
-| TOL | Toll Brothers, Inc. | 136.71 | -5.5% |
+| MOD | MODINE MANUFACTURING CO | 251.00 | +22.7% |
+| MU | MICRON TECHNOLOGY INC | 739.08 | +11.1% |
+| LUMN | Lumen Technologies, Inc. | 4.66 | +9.1% |
+| SNPS | SYNOPSYS INC | 457.33 | +8.9% |
+| MSTR | Strategy Inc | 70.10 | +8.9% |
+| WLY | JOHN WILEY & SONS, INC. | 48.73 | -8.6% |
+| BRC | BRADY CORP | 73.14 | -6.9% |
+| OKTA | Okta, Inc. | 208.56 | -6.7% |
+| NTRS | NORTHERN TRUST CORP | 158.29 | -6.5% |
+| EAT | BRINKER INTERNATIONAL, INC | 201.73 | -5.8% |
 
 ## Recent refresh runs
 
 | Started | Outcome |
 |---|---|
+| 2026-12-09 19:00:01 | ok |
 | 2026-12-08 22:16:08 | ok |
 | 2026-12-06 23:36:41 | ok |
 | 2026-12-05 21:21:23 | ok |
@@ -44,4 +45,3 @@ Companies with market cap of $2B or more, close vs the previous close.
 | 2026-12-02 23:04:56 | did not finish |
 | 2026-12-01 20:07:53 | ok |
 | 2026-12-01 20:00:01 | did not finish |
-| 2026-12-01 19:31:11 | did not finish |
