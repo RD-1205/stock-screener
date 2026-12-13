@@ -1,14 +1,14 @@
 # Data status
 
-Written by the nightly refresh at 2026-12-11 19:41 (local time).
+Written by the nightly refresh at 2026-12-12 19:49 (local time).
 Prices are end-of-day from Yahoo Finance; fundamentals are SEC EDGAR XBRL.
 
 | | |
 |---|---|
 | Prices through | 2026-12-11 |
-| Tickers priced that day | 1,086 |
+| Tickers priced that day | 1,133 |
 | Companies with fundamentals | 1,136 |
-| Market mood (2026-12-11) | 39 / 100, Fear (3 of 7 components) |
+| Market mood (2026-12-12) | 39 / 100, Fear (3 of 7 components) |
 
 ## Biggest moves on 2026-12-11
 
@@ -18,8 +18,8 @@ Companies with market cap of $2B or more, close vs the previous close.
 |---|---|--:|--:|
 | ALK | ALASKA AIR GROUP, INC. | 39.09 | +11.5% |
 | UAL | United Airlines Holdings, Inc. | 113.19 | +10.8% |
-| FNMA | FEDERAL NATIONAL MORTGAGE ASSOCIATION FANNIE MAE | 3.66 | +10.6% |
 | SHOP | SHOPIFY INC. | 161.28 | +10.3% |
+| FNMA | FEDERAL NATIONAL MORTGAGE ASSOCIATION FANNIE MAE | 3.64 | +10.0% |
 | AAL | American Airlines Group Inc. | 12.92 | +9.3% |
 | FIZZ | NATIONAL BEVERAGE CORP | 35.19 | -11.2% |
 | MUR | MURPHY OIL CORP | 27.44 | -9.5% |
@@ -31,6 +31,7 @@ Companies with market cap of $2B or more, close vs the previous close.
 
 | Started | Outcome |
 |---|---|
+| 2026-12-12 19:38:37 | ok |
 | 2026-12-11 19:28:50 | ok |
 | 2026-12-10 20:32:49 | ok |
 | 2026-12-09 19:00:01 | ok |
@@ -44,4 +45,3 @@ Companies with market cap of $2B or more, close vs the previous close.
 | 2026-12-03 21:40:19 | did not finish |
 | 2026-12-03 21:36:25 | did not finish |
 | 2026-12-02 23:10:32 | ok |
-| 2026-12-02 23:04:56 | did not finish |
