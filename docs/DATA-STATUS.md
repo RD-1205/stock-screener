@@ -1,36 +1,37 @@
 # Data status
 
-Written by the nightly refresh at 2026-12-12 19:49 (local time).
+Written by the nightly refresh at 2026-12-14 10:04 (local time).
 Prices are end-of-day from Yahoo Finance; fundamentals are SEC EDGAR XBRL.
 
 | | |
 |---|---|
-| Prices through | 2026-12-11 |
-| Tickers priced that day | 1,133 |
+| Prices through | 2026-12-14 |
+| Tickers priced that day | 1,061 |
 | Companies with fundamentals | 1,136 |
-| Market mood (2026-12-12) | 39 / 100, Fear (3 of 7 components) |
+| Market mood (2026-12-14) | 48 / 100, Neutral (3 of 7 components) |
 
-## Biggest moves on 2026-12-11
+## Biggest moves on 2026-12-14
 
 Companies with market cap of $2B or more, close vs the previous close.
 
 | Ticker | Company | Close | Change |
 |---|---|--:|--:|
-| ALK | ALASKA AIR GROUP, INC. | 39.09 | +11.5% |
-| UAL | United Airlines Holdings, Inc. | 113.19 | +10.8% |
-| SHOP | SHOPIFY INC. | 161.28 | +10.3% |
-| FNMA | FEDERAL NATIONAL MORTGAGE ASSOCIATION FANNIE MAE | 3.64 | +10.0% |
-| AAL | American Airlines Group Inc. | 12.92 | +9.3% |
-| FIZZ | NATIONAL BEVERAGE CORP | 35.19 | -11.2% |
-| MUR | MURPHY OIL CORP | 27.44 | -9.5% |
-| HP | Helmerich & Payne, Inc. | 31.61 | -9.4% |
-| TDW | TIDEWATER INC | 70.25 | -9.1% |
-| DELL | Dell Technologies Inc. | 300.80 | -8.8% |
+| DDOG | Datadog, Inc. | 180.98 | +9.5% |
+| LNC | LINCOLN NATIONAL CORP | 37.25 | +8.9% |
+| SNDK | Sandisk Corp | 93.10 | +8.8% |
+| CRWV | CoreWeave, Inc. | 44.04 | +8.1% |
+| SMTC | SEMTECH CORP | 111.83 | +7.3% |
+| BMY | BRISTOL MYERS SQUIBB CO | 55.23 | -7.8% |
+| USLM | UNITED STATES LIME & MINERALS INC | 103.96 | -7.0% |
+| CMG | CHIPOTLE MEXICAN GRILL INC | 37.83 | -5.4% |
+| BA | BOEING CO | 152.20 | -4.8% |
+| AFL | AFLAC INC | 111.78 | -4.5% |
 
 ## Recent refresh runs
 
 | Started | Outcome |
 |---|---|
+| 2026-12-14 09:52:45 | ok |
 | 2026-12-12 19:38:37 | ok |
 | 2026-12-11 19:28:50 | ok |
 | 2026-12-10 20:32:49 | ok |
@@ -44,4 +45,3 @@ Companies with market cap of $2B or more, close vs the previous close.
 | 2026-12-03 21:48:45 | did not finish |
 | 2026-12-03 21:40:19 | did not finish |
 | 2026-12-03 21:36:25 | did not finish |
-| 2026-12-02 23:10:32 | ok |
