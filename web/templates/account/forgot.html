@@ -1,0 +1,12 @@
+{% extends "account/_layout.html" %}
+{% set heading = "Reset your password" %}
+{% block card %}
+<h1>Reset your password</h1>
+<p class="dim">We'll email you a link to choose a new one.</p>
+<form method="post" action="/account/forgot" class="auth-form">
+  {{ csrf_field(request) }}
+  <label>Email <input type="email" name="email" autocomplete="email" required maxlength="254"></label>
+  <button type="submit">Send the link</button>
+</form>
+<p class="auth-links"><a href="/account/login">Back to sign in</a></p>
+{% endblock %}

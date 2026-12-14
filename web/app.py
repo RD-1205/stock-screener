@@ -36,6 +36,12 @@ from web.core import HERE, templates                          # noqa: E402
 # layout globals) as much as for their names.
 from web import formatting, sitewide                          # noqa: E402,F401
 from web.routes import api, home, markets as markets_pages, media, news, screener, site, stocks  # noqa: E402
+from web import userdb                                        # noqa: E402
+from web.accounts import routes as account_routes, web as account_web  # noqa: E402
+
+templates.env.globals.update(current_user=account_web.current_user,
+                             csrf_field=account_web.csrf_field,
+                             accounts_on=userdb.configured())
 
 
 @contextlib.asynccontextmanager
@@ -52,6 +58,11 @@ async def lifespan(_app):
     _app.state.refresh_thread = None
     for problem in security.config_problems():
         print(f"WARNING (production config): {problem}")
+    if userdb.configured():
+        try:
+            userdb.migrate()
+        except Exception as e:                                # noqa: BLE001
+            print(f"WARNING: user database not ready, accounts are offline: {type(e).__name__}")
     # In production the data jobs run in a separate worker; the web process
     # only serves pages. Locally it keeps refreshing on start, as before.
     if os.environ.get("SCREENER_AUTO_REFRESH", "0" if security.PRODUCTION else "1") != "0":
@@ -73,6 +84,10 @@ app = FastAPI(
     redoc_url=None,
     lifespan=lifespan,
 )
+
+# Registered before `harden`, so it runs inside it: a rate-limited request is
+# refused before it costs a session lookup.
+app.middleware("http")(account_web.middleware)
 
 
 @app.middleware("http")
@@ -135,6 +150,14 @@ async def not_found(request: Request, exc):
     }, status_code=404)
 
 
+@app.exception_handler(403)
+async def forbidden(request: Request, exc):
+    detail = getattr(exc, "detail", None) or "You can't do that."
+    return templates.TemplateResponse(request, "pages/error.html", {
+        "code": 403, "heading": "That didn't go through", "message": detail, "noindex": True,
+    }, status_code=403)
+
+
 @app.exception_handler(500)
 async def server_error(request: Request, exc):
     """Deliberately does not touch the database -- an error page that queries
@@ -156,5 +179,5 @@ async def server_error(request: Request, exc):
 # /{slug} catch-all, which would swallow /healthz, /robots.txt and friends
 # if it were matched earlier.
 
-for module in (media, home, news, markets_pages, screener, stocks, api, site):
+for module in (media, home, news, markets_pages, screener, stocks, api, account_routes, site):
     app.include_router(module.router)

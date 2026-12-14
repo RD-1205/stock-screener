@@ -43,6 +43,11 @@ def config_problems():
     site = os.environ.get("SITE_URL", "")
     if not site.startswith("https://"):
         out.append("SITE_URL must be the public https:// origin")
+    if os.environ.get("DATABASE_URL"):
+        if not os.environ.get("SMTP_HOST"):
+            out.append("SMTP_HOST is not set: confirmation and reset emails can't be sent")
+        if os.environ.get("GOOGLE_CLIENT_ID") and len(os.environ.get("SESSION_SECRET", "")) < 32:
+            out.append("SESSION_SECRET (32+ characters) is required for Google sign-in")
     if os.environ.get("SCREENER_AUTO_REFRESH", "0") != "0":
         out.append("SCREENER_AUTO_REFRESH is on: data jobs belong in the worker, not the web process")
     return out
@@ -70,6 +75,10 @@ def client_ip(request):
 LIMITS = [
     ("static", None, None, ("/static/",)),
     ("export", 10, 600, ("/results.csv",)),
+    # Sign-in, sign-up, reset: password guessing and email flooding. The
+    # per-email lockout in accounts/service.py covers guesses spread over IPs.
+    ("auth", 20, 600, ("/account/login", "/account/signup", "/account/forgot",
+                       "/account/reset", "/account/verify", "/account/google")),
     ("api", 60, 60, ("/api/",)),
     ("media", 1500, 60, ("/logo/", "/news-img")),
     ("pages", 300, 60, ("/",)),

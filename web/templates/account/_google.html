@@ -1,0 +1,4 @@
+{% if google_on %}
+  <a class="btn btn-secondary auth-google" href="/account/google?next={{ (next or '/') | urlencode }}">Continue with Google</a>
+  <div class="auth-or"><span>or</span></div>
+{% endif %}

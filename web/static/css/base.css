@@ -247,7 +247,7 @@ main.prose li { margin-bottom: var(--sp-2); }
 .stat .v { font-size: var(--fs-lg); font-family: var(--font-mono); }
 
 /* ------------------------------------------------------------------- forms */
-input[type="text"], input[type="search"], input[type="email"], select, textarea {
+input[type="text"], input[type="search"], input[type="email"], input[type="password"], select, textarea {
   background: var(--surface-2); border: 1px solid var(--border);
   color: var(--text-1); border-radius: var(--radius);
   padding: var(--sp-2) var(--sp-3); font-size: var(--fs-md);
@@ -1587,3 +1587,43 @@ a.er-card:hover { text-decoration: none; border-color: var(--accent-border); }
 /* ...where that quarter's column is marked */
 .fin-table .fin-col-hit { background: var(--accent-bg); }
 .fin-table th.fin-col-hit { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+
+
+/* ------------------------------------------------------------------ accounts */
+/* Sign-in pages: one narrow panel. Settings: the same panels, stacked. Inputs,
+   buttons, .fin-table and .chg-pill are the site's own (DESIGN-SPEC 4.4a). */
+.header-account {
+  font-size: var(--fs-sm); color: var(--text-2); padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius); white-space: nowrap;
+}
+.header-account:hover, .header-account[aria-current="page"] { color: var(--text-1); text-decoration: none; }
+.auth-wrap { display: grid; place-items: start center; padding: var(--sp-6) 0; }
+.auth-card { width: 100%; max-width: 400px; padding: var(--sp-5); }
+.auth-card h1 { font-size: var(--fs-xl); margin: 0 0 var(--sp-3); }
+.auth-form { display: grid; gap: var(--sp-3); margin-top: var(--sp-3); }
+.auth-form label { display: grid; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--text-2); }
+.auth-form label .dim { font-size: var(--fs-xs); }
+.auth-form input { width: 100%; font-family: var(--font-sans); }
+.auth-form button { justify-self: start; }
+.auth-inline { grid-template-columns: minmax(0, 260px) auto; align-items: end; }
+.auth-links { margin: var(--sp-4) 0 0; font-size: var(--fs-sm); color: var(--text-2); }
+.auth-error, .auth-note {
+  margin: var(--sp-3) 0 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius);
+  font-size: var(--fs-sm); border: 1px solid var(--border);
+}
+.auth-error { color: var(--down); border-color: color-mix(in srgb, var(--down) 45%, transparent); }
+.auth-note { color: var(--up); border-color: color-mix(in srgb, var(--up) 45%, transparent); }
+.auth-google { display: block; text-align: center; margin-top: var(--sp-2); }
+.auth-or { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) 0 0;
+  color: var(--text-3); font-size: var(--fs-xs); }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.account-page { max-width: 720px; padding: var(--sp-5) 0 var(--sp-6); }
+.account-page h1 { margin: 0 0 var(--sp-4); }
+.account-block { margin-top: var(--sp-4); padding: var(--sp-4); }
+.account-block .sub-h { margin: 0 0 var(--sp-2); }
+.account-facts th { width: 160px; text-align: left; }
+.account-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.account-actions form { margin: 0; }
+.btn-danger { background: var(--down); color: #fff; }
+.btn-danger:hover { background: color-mix(in srgb, var(--down) 85%, #000); }
+@media (max-width: 600px) { .auth-inline { grid-template-columns: 1fr; } }

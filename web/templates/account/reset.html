@@ -1,0 +1,13 @@
+{% extends "account/_layout.html" %}
+{% set heading = "Choose a new password" %}
+{% block card %}
+<h1>Choose a new password</h1>
+{% if error %}<p class="auth-error" role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="/account/reset" class="auth-form">
+  {{ csrf_field(request) }}
+  <input type="hidden" name="token" value="{{ token }}">
+  <label>New password <span class="dim">at least 10 characters</span>
+    <input type="password" name="password" autocomplete="new-password" required minlength="10" maxlength="128"></label>
+  <button type="submit">Save and sign in</button>
+</form>
+{% endblock %}

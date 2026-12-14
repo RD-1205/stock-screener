@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ heading or "Account" }} — {{ site_name }}{% endblock %}
+{% block content %}
+<section class="auth-wrap">
+  <div class="panel auth-card">
+    {% block card %}{% endblock %}
+  </div>
+</section>
+{% endblock %}

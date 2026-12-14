@@ -1,0 +1,9 @@
+{% extends "account/_layout.html" %}
+{% block card %}
+<h1>{{ heading }}</h1>
+<form method="post" action="{{ action }}" class="auth-form">
+  {{ csrf_field(request) }}
+  <input type="hidden" name="token" value="{{ token }}">
+  <button type="submit">{{ button }}</button>
+</form>
+{% endblock %}

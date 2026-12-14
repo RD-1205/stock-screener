@@ -6,6 +6,12 @@ fastapi>=0.110
 uvicorn[standard]>=0.27
 jinja2>=3.1
 
+# Accounts (users, sessions, paper trading) -- see docs/ACCOUNTS-PLAN.md:
+argon2-cffi>=25.1        # password hashing (Argon2id)
+psycopg[binary]>=3.3     # Postgres driver for the user database
+joserfc>=1.6             # verifies Google sign-in ID tokens
+itsdangerous>=2.2        # signs the short-lived Google sign-in cookie
+
 # Tests (TestClient):
 httpx>=0.27
 

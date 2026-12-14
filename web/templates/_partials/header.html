@@ -24,5 +24,15 @@
             aria-label="Switch theme">
       <span data-theme-icon aria-hidden="true">☾</span>
     </button>
+
+    {% if accounts_on %}
+      {% set me = current_user(request) %}
+      {% if me %}
+        <a class="header-account" href="/account" title="{{ me.email }}"
+           {% if request.url.path.startswith('/account') %}aria-current="page"{% endif %}>Account</a>
+      {% else %}
+        <a class="header-account" href="/account/login?next={{ request.url.path | urlencode }}">Sign in</a>
+      {% endif %}
+    {% endif %}
   </div>
 </header>

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Your account — {{ site_name }}{% endblock %}
+{% block content %}
+<section class="account-page">
+  <h1>Your account</h1>
+  {% if note %}<p class="auth-note" role="status">{{ note }}</p>{% endif %}
+  {% if error %}<p class="auth-error" role="alert">{{ error }}</p>{% endif %}
+
+  <div class="panel account-block">
+    <h2 class="sub-h">Profile</h2>
+    <table class="fin-table account-facts">
+      <tr><th>Email</th><td>{{ me.email }} {% if me.verified %}<span class="chg-pill up">Confirmed</span>{% endif %}</td></tr>
+      <tr><th>Sign-in</th><td>{% if me.has_password %}Password{% endif %}{% if me.has_password and me.google %} · {% endif %}{% if me.google %}Google{% endif %}</td></tr>
+      <tr><th>Member since</th><td>{{ me.created_at.strftime('%b %d, %Y') if me.created_at else '' }}</td></tr>
+    </table>
+  </div>
+
+  <div class="panel account-block">
+    <h2 class="sub-h">{{ "Change password" if me.has_password else "Set a password" }}</h2>
+    <form method="post" action="/account/password" class="auth-form">
+      {{ csrf_field(request) }}
+      {% if me.has_password %}
+      <label>Current password <input type="password" name="current" autocomplete="current-password" required maxlength="128"></label>
+      {% endif %}
+      <label>New password <span class="dim">at least 10 characters</span>
+        <input type="password" name="password" autocomplete="new-password" required minlength="10" maxlength="128"></label>
+      <button type="submit">Save password</button>
+    </form>
+  </div>
+
+  <div class="panel account-block">
+    <h2 class="sub-h">Devices and data</h2>
+    <div class="account-actions">
+      <form method="post" action="/account/logout-others">{{ csrf_field(request) }}
+        <button type="submit" class="btn-secondary">Sign out of other devices</button></form>
+      <a class="btn btn-secondary" href="/account/export.json">Download my data</a>
+      <form method="post" action="/account/logout">{{ csrf_field(request) }}
+        <button type="submit" class="btn-secondary">Sign out</button></form>
+    </div>
+  </div>
+
+  <div class="panel account-block account-danger">
+    <h2 class="sub-h">Delete account</h2>
+    <p class="dim">This removes your account, watchlists and paper portfolio for good.</p>
+    <form method="post" action="/account/delete" class="auth-form auth-inline">
+      {{ csrf_field(request) }}
+      <label>Type <strong>delete</strong> to confirm <input type="text" name="confirm" autocomplete="off" required maxlength="10"></label>
+      <button type="submit" class="btn-danger">Delete my account</button>
+    </form>
+  </div>
+</section>
+{% endblock %}
