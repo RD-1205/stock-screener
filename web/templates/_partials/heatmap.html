@@ -30,6 +30,6 @@
     </p>
   {% else %}
     <div class="panel dim">No heatmap yet — index membership or prices haven't been loaded.
-      Run <code>python -m screener.cli indexes</code>.</div>
+      {% if not production %}Run <code>python -m screener.cli indexes</code>.{% endif %}</div>
   {% endif %}
 </div>

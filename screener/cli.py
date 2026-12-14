@@ -404,7 +404,9 @@ def cmd_serve(args):
         sys.exit("pip install fastapi uvicorn jinja2")
     os.environ["SCREENER_DB"] = os.path.abspath(args.db)
     print(f"serving {os.environ['SCREENER_DB']} on http://{args.host}:{args.port}")
-    uvicorn.run("web.app:app", host=args.host, port=args.port, reload=args.reload)
+    # No "server: uvicorn" header: what we run on is nobody's business.
+    uvicorn.run("web.app:app", host=args.host, port=args.port, reload=args.reload,
+                server_header=False)
 
 
 def cmd_demo(args):

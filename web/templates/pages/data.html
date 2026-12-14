@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{% if company %}{{ company['ticker'] }} data points{% else %}Data points{% endif %} — {{ site_name }}{% endblock %}
+{% block description %}Which SEC XBRL tags each normalized metric is read from, and how much of the universe each metric covers.{% endblock %}
+
+{% block content %}
+<h1>Data points</h1>
+<p class="sub">
+  Every figure on this site is read from a company's SEC filings. Companies
+  tag the same line item differently, so each metric is resolved from a list
+  of candidate us-gaap tags. This page shows which tags were used, and how many
+  companies each metric covers. A dash on a company page means the value
+  could not be computed honestly, not that it is zero.
+  <a href="/methodology">Methodology →</a>
+</p>
+
+<section class="sub-section">
+  <h3 class="sub-h">One company</h3>
+  <form action="/data" method="get" class="row" style="margin:0 0 var(--sp-3)">
+    <input type="search" name="ticker" value="{{ ticker }}" autocomplete="off"
+           placeholder="Ticker, e.g. AAPL" aria-label="Ticker"
+           style="min-width:200px;padding:var(--sp-2) var(--sp-3)">
+    <button type="submit">Show</button>
+  </form>
+  {% if ticker and company %}
+    <div class="panel table-scroll" style="padding:0">
+      <table>
+        <caption class="dim" style="text-align:left;padding:var(--sp-2) var(--cell-pad-x)">
+          <a href="/stocks/{{ company['ticker'] }}">{{ company['ticker'] }}</a> · {{ company['name'] }}
+        </caption>
+        <thead><tr><th scope="col">Metric</th><th scope="col" style="text-align:left">Resolved from</th></tr></thead>
+        <tbody>
+          {% for s in sources %}
+            <tr>
+              <td>{{ s['metric'] }}</td>
+              <td style="text-align:left;font-family:var(--font-mono)">{{ s['source_concept'] }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="2" class="dim">No normalized figures for this company yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% elif ticker %}
+    <div class="panel dim">We don't cover “{{ ticker }}”. <a href="/search?q={{ ticker|urlencode }}">Search companies →</a></div>
+  {% endif %}
+</section>
+
+<section class="sub-section">
+  <h3 class="sub-h">Every metric</h3>
+  <div class="panel table-scroll" style="padding:0">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Metric</th>
+          <th scope="col" style="text-align:left">Type</th>
+          <th scope="col">Companies</th>
+          <th scope="col">Coverage</th>
+          <th scope="col" style="text-align:left">Most common tags</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+          <tr>
+            <td>{{ r.metric }}</td>
+            <td style="text-align:left;font-family:inherit" class="muted">{{ r.kind }}</td>
+            <td>{{ r.got }} / {{ r.total }}</td>
+            <td>{{ '%.0f' % r.pct }}%</td>
+            <td style="text-align:left;font-family:inherit">
+              {% for tag, n in r.tags %}
+                <span class="pill" title="{{ n }} companies">{{ tag }}</span>
+              {% else %}
+                <span class="dim">—</span>
+              {% endfor %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

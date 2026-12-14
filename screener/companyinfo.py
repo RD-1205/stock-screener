@@ -368,10 +368,8 @@ def download_logo(ticker, url):
     if not t or not url or not url.startswith("https://"):
         return None
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "us-screener"})
-        with urllib.request.urlopen(req, timeout=10) as r:
-            ctype = (r.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-            body = r.read(LOGO_MAX_BYTES + 1)
+        from screener.imageproxy import fetch       # public https only, redirects checked
+        ctype, body = fetch(url, {"User-Agent": "us-screener"}, LOGO_MAX_BYTES + 1)
         ext = LOGO_TYPES.get(ctype)
         if not ext or not body or len(body) > LOGO_MAX_BYTES:
             return None

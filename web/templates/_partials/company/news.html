@@ -4,7 +4,7 @@
 {% if d.error %}
   <div class="panel dim">News unavailable right now.</div>
 {% elif not d.rows %}
-  <div class="panel dim">{% if d.has_key %}No stories about {{ name }} in the last 30 days.{% else %}News needs FINNHUB_API_KEY.{% endif %}</div>
+  <div class="panel dim">{% if d.has_key %}No stories about {{ name }} in the last 30 days.{% elif production %}News is unavailable right now.{% else %}News needs FINNHUB_API_KEY.{% endif %}</div>
 {% else %}
 <div class="cnews-cards">
   {% for r in d.cards %}

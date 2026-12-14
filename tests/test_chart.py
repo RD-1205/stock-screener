@@ -192,7 +192,7 @@ def test_quote_endpoint_labels_its_source():
     """The label is what stops delayed data being presented as live."""
     c, _ = setup()
     d = c.get("/api/quote?symbols=MODT,BANQ").json()
-    assert d["provider"] == "close", "no API key set, should fall back to close"
+    assert "provider" not in d, "which vendor we use is not the page's business"
     assert d["label"] == "At close"
     assert "MODT" in d["quotes"]
     q = d["quotes"]["MODT"]
@@ -282,7 +282,7 @@ def test_price_chart_comes_before_the_ratios():
     chart_at = html.index('data-chart="MODT"')
     # Compare against section anchors, not headings -- the sub-nav mentions
     # every section name above the chart by design.
-    for sid in ("statements", "provenance"):
+    for sid in ("statements",):
         assert chart_at < html.index(f'<section id="{sid}"'), \
             f"price chart must precede the {sid} section"
     # Section index, then the at-a-glance rail directly on the chart.

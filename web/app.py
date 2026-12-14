@@ -5,8 +5,9 @@ One process, no build step, no CORS. Every page is server-rendered HTML; the
 interactive bits (running a screen, sorting, switching vintage) swap an HTML
 fragment in via HTMX rather than shipping a client-side app.
 
-The JSON API under /api is the same data through the same code paths, so when
-you do want a React frontend later, it's already there.
+The JSON API under /api is the same data through the same code paths. Only
+the endpoints our own pages call (/api/chart, /api/quote) are mounted in
+production; the rest (web/routes/api.py dev_router) exist locally only.
 
 This file is only the wiring: the app, its startup, middleware, static
 files and error pages. Routes live in web/routes/ (one module per area),
@@ -15,7 +16,7 @@ charts.py and blocks.py.
 
 Run:  python -m screener.cli serve
       uvicorn web.app:app --reload
-Docs: http://127.0.0.1:8000/api/docs
+Docs: http://127.0.0.1:8000/api/docs (not in production)
 """
 
 import contextlib
@@ -24,6 +25,7 @@ import sys
 import threading
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -38,6 +40,8 @@ from web import formatting, sitewide                          # noqa: E402,F401
 from web.routes import api, home, markets as markets_pages, media, news, screener, site, stocks  # noqa: E402
 from web import userdb                                        # noqa: E402
 from web.accounts import routes as account_routes, web as account_web  # noqa: E402
+
+security.redact_access_log()
 
 templates.env.globals.update(current_user=account_web.current_user,
                              csrf_field=account_web.csrf_field,
@@ -158,6 +162,22 @@ async def forbidden(request: Request, exc):
     }, status_code=403)
 
 
+@app.exception_handler(RequestValidationError)
+async def bad_request(request: Request, exc):
+    """A malformed query parameter (?page=abc). FastAPI's default answer is
+    JSON naming every parameter and its type; outside /api that is an ugly
+    page for a person and a map of our inputs for a scraper."""
+    if request.url.path.startswith("/api/"):
+        return JSONResponse({"error": "bad request"}, status_code=400)
+    return templates.TemplateResponse(request, "pages/error.html", {
+        "code": 400,
+        "heading": "That link doesn't look right",
+        "message": "Part of the address isn't something we understand. "
+                   "Try going back, or start from the home page.",
+        "noindex": True,
+    }, status_code=400)
+
+
 @app.exception_handler(500)
 async def server_error(request: Request, exc):
     """Deliberately does not touch the database -- an error page that queries
@@ -180,4 +200,6 @@ async def server_error(request: Request, exc):
 # if it were matched earlier.
 
 for module in (media, home, news, markets_pages, screener, stocks, api, account_routes, site):
+    if module is site and not security.PRODUCTION:
+        app.include_router(api.dev_router)      # JSON API no page uses: local only
     app.include_router(module.router)

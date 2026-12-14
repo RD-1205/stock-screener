@@ -96,7 +96,7 @@
       <button type="button" class="btn btn-secondary" id="copy-link"
               title="Copy a link to this exact screen">Copy link</button>
     </div>
-    {% if not vintages %}
+    {% if not vintages and not production %}
       <p class="dim" style="font-size:var(--fs-xs)">No historical vintages built yet. Run
         <code>python -m screener.cli history --from 2021-01-01</code> to replay screens
         against past dates, using only filings that existed then.</p>

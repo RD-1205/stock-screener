@@ -196,12 +196,14 @@ def og_image_from_html(page):
 
 def _fetch_og_image(url, timeout=6):
     """Raises when the page can't be reached (so it isn't cached as 'no image')."""
-    req = urllib.request.Request(url, headers={"User-Agent": _BROWSER_UA, "Accept": "text/html"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        if "html" not in (r.headers.get("Content-Type") or "html"):
-            return None
-        page = r.read(600_000).decode("utf-8", "replace")
-    return og_image_from_html(page)
+    from . import imageproxy
+    if not imageproxy.public_https(url):
+        return None                    # never point the server at a private address
+    ctype, body = imageproxy.fetch(url, {"User-Agent": _BROWSER_UA, "Accept": "text/html"},
+                                   600_000, timeout=timeout)
+    if ctype and "html" not in ctype:
+        return None
+    return og_image_from_html(body.decode("utf-8", "replace"))
 
 
 def article_images(conn, urls, fetch=True, workers=6):

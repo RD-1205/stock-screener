@@ -104,7 +104,7 @@ def partial_indexes(request: Request, active: str = "", cards: str = "", style: 
 def card_options(q: str = ""):
     """What the strip's picker offers for a search: matching indexes, then
     covered companies, biggest first."""
-    term = q.strip()
+    term = q.strip()[:100]
     low = term.lower()
     opts = [{"symbol": s, "name": n, "kind": "Index"}
             for s, (n, _slug) in markets.INDEX_CHOICES.items()

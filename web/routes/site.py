@@ -8,9 +8,10 @@ import time
 from datetime import date
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
 from screener import coverage
+from web import security
 from web.catalog import LISTS, SCREENS
 from web.content import legal
 from web.core import SITE_NAME, SITE_URL, get_conn, templates
@@ -23,18 +24,52 @@ _coverage_lock = threading.Lock()
 COVERAGE_TTL = 600
 
 
-@router.get("/coverage", response_class=HTMLResponse)
-def coverage_page(request: Request):
-    """How much of the universe resolves for each metric (see
-    screener/coverage.py). The figures only move when an ingest runs, so
-    they are cached for ten minutes; one visitor at a time recomputes."""
+def _coverage():
+    """(rows, total) from screener/coverage.py. The figures only move when an
+    ingest runs, so they are cached for ten minutes; one visitor at a time
+    recomputes."""
     now = time.monotonic()
     with _coverage_lock:
         if _coverage_cache["value"] is None or now - _coverage_cache["at"] > COVERAGE_TTL:
             _coverage_cache.update(at=now, value=coverage.report(get_conn()))
-        rows, total = _coverage_cache["value"]
+        return _coverage_cache["value"]
+
+
+@router.get("/coverage", response_class=HTMLResponse)
+def coverage_page(request: Request):
+    """The operator's work queue: how much of the universe resolves for each
+    metric, and which unmapped tags the missing companies carry. Local only;
+    the public site sends it to /data, which shows the same coverage without
+    the work queue."""
+    if security.PRODUCTION:
+        return RedirectResponse("/data", status_code=301)
+    rows, total = _coverage()
     return templates.TemplateResponse(request, "coverage.html", {
-        "rows": rows, "total": total,
+        "rows": rows, "total": total, "noindex": True,
+    })
+
+
+@router.get("/data", response_class=HTMLResponse)
+def data_points(request: Request, ticker: str = ""):
+    """Data points: which raw SEC tags each normalized metric resolves from,
+    across the universe and (with ?ticker=) for one company. Linked from the
+    footer, deliberately not from every company page."""
+    rows, total = _coverage()
+    public = [{k: r[k] for k in ("metric", "kind", "got", "total", "pct", "tags")}
+              for r in sorted(rows, key=lambda r: r["metric"])]
+    t = "".join(ch for ch in ticker.strip().upper() if ch.isalnum() or ch in "-.")[:12]
+    company, sources = None, []
+    if t:
+        conn = get_conn()
+        company = conn.execute("SELECT ticker, name, cik FROM snapshot WHERE ticker = ?",
+                               (t,)).fetchone()
+        if company:
+            sources = conn.execute(
+                "SELECT DISTINCT metric, source_concept FROM fundamentals "
+                "WHERE cik = ? ORDER BY metric", (company["cik"],)).fetchall()
+    return templates.TemplateResponse(request, "pages/data.html", {
+        "rows": public, "total": total, "ticker": t, "company": company,
+        "sources": sources, "noindex": bool(t),
     })
 
 
@@ -47,7 +82,7 @@ def search(request: Request, q: str = ""):
     have somewhere real to go from day one rather than a dead link.
     """
     rows = []
-    term = q.strip()
+    term = q.strip()[:100]                  # a company name, not an essay
     if term:
         like = f"%{term}%"
         try:
@@ -76,6 +111,9 @@ def robots():
         "Disallow: /search\n"
         "Disallow: /account/\n"
         "Disallow: /screener?\n"
+        "Disallow: /partials/\n"
+        "Disallow: /results\n"
+        "Disallow: /news-img\n"
         f"\nSitemap: {SITE_URL}/sitemap.xml\n"
     )
 
@@ -84,7 +122,7 @@ def robots():
 def sitemap():
     """Flat sitemap for now. Split into a sitemap index once company pages
     push past 50,000 URLs -- see docs/SITEMAP.md §4."""
-    urls = ["/", "/screener", "/stocks", "/screens", "/lists", "/coverage",
+    urls = ["/", "/screener", "/stocks", "/screens", "/lists", "/data",
             "/methodology", "/about", "/terms", "/privacy", "/disclaimer"]
     urls += [f"/screens/{slug}" for slug in SCREENS]
     urls += [f"/lists/{slug}" for slug in LISTS]

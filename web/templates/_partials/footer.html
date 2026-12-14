@@ -24,7 +24,7 @@
           <p class="footer-fresh mono" data-freshness>
             <span class="footer-dot{{ ' is-running' if fresh.running }}" aria-hidden="true"></span>
             {% if fresh.prices_through %}Prices through {{ fresh.prices_through }}{% endif %}
-            {% if fresh.running %}{{ ' · ' if fresh.prices_through }}updating{% if fresh.step %} ({{ fresh.step }}){% endif %}…{% endif %}
+            {% if fresh.running %}{{ ' · ' if fresh.prices_through }}updating{% if fresh.step and not production %} ({{ fresh.step }}){% endif %}…{% endif %}
             {% if fresh.filings_checked %}<br>SEC filings checked {{ fresh.filings_checked[:16]|replace('T', ' ') }} UTC{% endif %}
           </p>
         {% endif %}
@@ -68,7 +68,8 @@
           <h3>Data</h3>
           <ul>
             <li><a href="/methodology">Methodology</a></li>
-            <li><a href="/coverage">Coverage</a></li>
+            <li><a href="/data">Data points</a></li>
+            {% if not production %}<li><a href="/coverage">Coverage</a></li>{% endif %}
             <li><a href="/about">About</a></li>
             {% if not production %}<li><a href="/api/docs">API docs</a></li>{% endif %}
             {# RSS link goes back here once /feed.rss exists -- it needs the R1

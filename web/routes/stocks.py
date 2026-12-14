@@ -117,9 +117,6 @@ def company(request: Request, ticker: str):
         # The revenue bars keep their place, just further down where they
         # belong -- they answer a different question than the price chart.
         "revenue_chart": bar_chart([(y, h["revenue"]) for y, h in history if h["revenue"]]),
-        "sources": conn.execute(
-            "SELECT DISTINCT metric, source_concept FROM fundamentals "
-            "WHERE cik=? ORDER BY metric", (row["cik"],)).fetchall(),
     })
 
 

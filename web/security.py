@@ -13,7 +13,9 @@ here, from environment variables, so app.py never branches on "are we live".
   SITE_URL              public origin, e.g. https://example.com (required in production)
 """
 
+import logging
 import os
+import re
 import secrets
 import threading
 import time
@@ -45,7 +47,8 @@ def config_problems():
         out.append("SITE_URL must be the public https:// origin")
     if os.environ.get("DATABASE_URL"):
         if not os.environ.get("SMTP_HOST"):
-            out.append("SMTP_HOST is not set: confirmation and reset emails can't be sent")
+            out.append("SMTP_HOST is not set: confirmation and reset emails can't be sent "
+                       "(they are dropped, never printed, in production)")
         if os.environ.get("GOOGLE_CLIENT_ID") and len(os.environ.get("SESSION_SECRET", "")) < 32:
             out.append("SESSION_SECRET (32+ characters) is required for Google sign-in")
     if os.environ.get("SCREENER_AUTO_REFRESH", "0") != "0":
@@ -74,7 +77,7 @@ def client_ip(request):
 
 LIMITS = [
     ("static", None, None, ("/static/",)),
-    ("export", 10, 600, ("/results.csv",)),
+    ("export", 10, 600, ("/results.csv", "/account/export.json")),
     # Sign-in, sign-up, reset: password guessing and email flooding. The
     # per-email lockout in accounts/service.py covers guesses spread over IPs.
     ("auth", 20, 600, ("/account/login", "/account/signup", "/account/forgot",
@@ -128,6 +131,29 @@ class RateLimiter:
 
 
 limiter = RateLimiter()
+
+
+# ------------------------------------------------------------------ logs
+
+class _RedactTokens(logging.Filter):
+    """Blank one-time tokens in access-log lines. Email links carry them in
+    the query string (/account/verify?token=..., /account/reset?token=...),
+    and a log line is a far easier place to find one than a mailbox."""
+    PATTERN = re.compile(r"((?:^|[?&])(?:token|code|state)=)[^&\s]+")
+
+    def filter(self, record):
+        if isinstance(record.args, tuple) and len(record.args) >= 3 and isinstance(record.args[2], str):
+            args = list(record.args)
+            args[2] = self.PATTERN.sub(r"\1REDACTED", args[2])
+            record.args = tuple(args)
+        return True
+
+
+def redact_access_log():
+    """Attach the filter to uvicorn's access logger (idempotent)."""
+    logger = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, _RedactTokens) for f in logger.filters):
+        logger.addFilter(_RedactTokens())
 
 
 # ------------------------------------------------------------------ headers

@@ -95,7 +95,8 @@
   </div>
 {% else %}
   {{ empty("No price history yet",
-           "Run the price ingest to populate this chart: python -m screener.cli prices",
+           ("Prices for this company haven't loaded yet." if production else
+            "Run the price ingest to populate this chart: python -m screener.cli prices"),
            "/methodology", "How the data works") }}
 {% endif %}
 </section>
@@ -190,22 +191,10 @@
 </section>
 {% endif %}
 
-<section id="provenance" class="sub-section">
-  <h3 class="sub-h">Data sources</h3>
-  <div class="panel">
-    <p class="muted" style="margin-top:0;font-size:var(--fs-sm)">
-      Which raw us-gaap tag each metric resolved from. Companies tag the same
-      concept differently, so every normalized figure keeps an audit trail back
-      to the filing. A dash anywhere on this page means the value could not be
-      computed honestly — not that it is zero.
-    </p>
-    <div class="row" style="gap:var(--sp-1)">
-      {% for s in sources %}
-        <span class="pill">{{ s['metric'] }} &larr; {{ s['source_concept'] }}</span>
-      {% endfor %}
-    </div>
-  </div>
-</section>
+{# Which raw tag each figure resolved from lives on /data (footer → Data
+   points), not on every company page. #}
+<p class="dim panel-foot">Source: SEC filings. A dash means the value couldn't
+  be computed honestly, not that it is zero.</p>
 </div>{# /financials #}
 
 <div id="earnings" class="page-group">

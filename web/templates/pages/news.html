@@ -109,7 +109,7 @@
     story can go untagged but shouldn't be tagged wrong. <a href="/methodology#news">How this works →</a>
   </p>
 {% elif not has_key %}
-  <div class="panel dim">No news feed configured. Set <code>FINNHUB_API_KEY</code> to enable it.</div>
+  <div class="panel dim">{% if production %}News is unavailable right now.{% else %}No news feed configured. Set <code>FINNHUB_API_KEY</code> to enable it.{% endif %}</div>
 {% else %}
   <div class="panel dim">Nothing matches these filters right now.
     <a href="{{ q(v='all', s='', t='') }}">Show all news</a></div>

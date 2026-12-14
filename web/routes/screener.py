@@ -6,8 +6,8 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 
 from screener import screen
-from web.catalog import (LISTS, SCREENS, SELECT, TABLE_COLS, results_ctx, run_screen,
-                         screen_cards, view_cols)
+from web.catalog import (EXPORT_MAX, LISTS, PAGE_MAX, SCREENS, SELECT, TABLE_COLS, clamp,
+                         results_ctx, run_screen, screen_cards, view_cols)
 from web.core import get_conn, templates
 
 router = APIRouter()
@@ -87,7 +87,7 @@ def results_csv(q: str = "", as_of: str = "", order: str = "market_cap",
     import io
 
     conn = get_conn()
-    limit = max(1, min(limit, 5000))
+    limit = clamp(limit, EXPORT_MAX)
     try:
         rows = run_screen(conn, q, as_of, order, dir, limit, index, sector)
     except screen.QueryError as e:
@@ -132,6 +132,7 @@ def screen_detail(request: Request, slug: str,
 
     conn = get_conn()
     error, rows = None, []
+    limit = clamp(limit, PAGE_MAX)
     try:
         rows = run_screen(conn, query, "", order, dir, limit)
     except screen.QueryError as e:

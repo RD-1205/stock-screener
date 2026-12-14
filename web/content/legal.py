@@ -128,7 +128,7 @@ other filers use <code>Revenues</code>, and older filings use the now-deprecated
 for a large share of the market.</p>
 <p>We maintain a mapping from candidate tags to canonical metrics, resolved in
 priority order. It is imperfect and improving; the
-<a href="/coverage">coverage page</a> shows exactly how much of the universe
+<a href="/data">data points page</a> shows exactly how much of the universe
 resolves for each metric.</p>
 
 <h2>Three derivations worth knowing about</h2>
@@ -244,7 +244,7 @@ one schema, derives the periods companies never file, and stores every version
 of every figure. The site is server-rendered so pages are fast and readable
 without JavaScript.</p>
 <p>The <a href="/methodology">methodology page</a> documents the parsing
-decisions, and the <a href="/coverage">coverage page</a> shows how complete the
+decisions, and the <a href="/data">data points page</a> shows how complete the
 data currently is — including where it isn't.</p>
 """
 

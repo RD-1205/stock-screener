@@ -107,16 +107,60 @@ def test_point_in_time_changes_the_numbers():
     print("  OK  as-of view differs from live view")
 
 
-def test_company_page_has_history_and_provenance():
+def test_company_page_has_history_but_no_raw_tags():
     r = client().get("/company/MODT")
     assert r.status_code == 200
     html = r.text
     assert "Modern Tagger Inc" in html
     assert "Financials" in html
     assert "2024" in html, "annual history missing years"
-    assert "RevenueFromContractWithCustomer" in html, "tag provenance missing"
     assert "<svg" in html, "revenue chart missing"
-    print("  OK  company page: history, chart, tag provenance")
+    # The data points (metric <- raw tag) live on /data, not on every company.
+    assert "RevenueFromContractWithCustomer" not in html, "raw XBRL tags back on the company page"
+    assert 'id="provenance"' not in html
+    assert "Source: SEC filings" in html, "one-line source note missing"
+    print("  OK  company page: history, chart, one-line source note, no raw tags")
+
+
+def test_data_points_page():
+    c = client()
+    r = c.get("/data")
+    assert r.status_code == 200
+    assert "<h1>Data points</h1>" in r.text
+    assert "revenue" in r.text and "%" in r.text
+    assert "RevenueFromContractWithCustomer" in r.text, "universe-wide tags missing"
+    assert "concepts.py" not in r.text, "internal file names belong on /coverage only"
+    one = c.get("/data", params={"ticker": "modt"})
+    assert one.status_code == 200 and "Modern Tagger Inc" in one.text
+    assert "RevenueFromContractWithCustomer" in one.text, "per-company tags missing"
+    assert 'name="robots" content="noindex' in one.text, "per-company view is noindex"
+    miss = c.get("/data", params={"ticker": "NOSUCH"})
+    assert miss.status_code == 200 and "don't cover" in miss.text
+    footer = c.get("/").text
+    assert 'href="/data"' in footer, "footer must link the data points page"
+    print("  OK  /data: universe tags, ?ticker= per company, linked from the footer")
+
+
+def test_bad_parameter_is_an_html_page_not_json():
+    c = client()
+    r = c.get("/stocks", params={"page": "abc"})
+    assert r.status_code == 400
+    assert r.headers["content-type"].startswith("text/html")
+    assert "int_parsing" not in r.text and '"loc"' not in r.text, "validation internals leaked"
+    j = c.get("/api/screen", params={"limit": "x"})
+    assert j.status_code == 400 and j.json() == {"error": "bad request"}
+    print("  OK  malformed parameters: HTML 400 page, terse JSON under /api")
+
+
+def test_result_rows_are_capped():
+    c = client()
+    # SQLite treats LIMIT -1 as no limit; the web layer must not pass it through.
+    r = c.get("/results", params={"q": "", "limit": "-1"})
+    assert r.status_code == 200
+    from web.catalog import clamp, PAGE_MAX
+    assert clamp(-1, PAGE_MAX) == 1 and clamp(10**9, PAGE_MAX) == PAGE_MAX
+    assert c.get("/api/screen", params={"limit": "-1"}).status_code == 400
+    print("  OK  row limits clamped (no LIMIT -1 dump)")
 
 
 def test_company_page_shows_dashes_for_undefined_ratios():

@@ -17,8 +17,9 @@ NAV = [
     ("/news", "News"),
     ("/stocks", "Stocks"),
     ("/lists", "Lists"),
-    ("/coverage", "Coverage"),
 ]
+if not security.PRODUCTION:                 # the operator's work queue; /data is the public view
+    NAV.append(("/coverage", "Coverage"))
 
 
 _logo_cache = {"at": 0.0, "map": {}}

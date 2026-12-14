@@ -1,4 +1,14 @@
-"""The JSON API under /api, and the health check."""
+"""The JSON API under /api, and the health check.
+
+Two routers:
+  router      what our own pages call (chart.js -> /api/chart, tape.js and
+              app.js -> /api/quote) plus /healthz. Always on, rate-limited
+              ("api" bucket in security.LIMITS).
+  dev_router  the rest of the JSON API (screen, company, vintages, fields,
+              refresh status). No page uses it -- it was built for a future
+              frontend and would hand anyone the whole dataset in a few
+              hundred requests -- so app.py mounts it only outside production.
+"""
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
@@ -11,14 +21,15 @@ from web.core import get_conn
 from web.sitewide import _fresh_cache, data_freshness
 
 router = APIRouter()
+dev_router = APIRouter()
 
 
-@router.get("/api/screen")
+@dev_router.get("/api/screen")
 def api_screen(q: str = Query("", description="e.g. 'roe > 15 and pe < 25'"),
                as_of: str = Query("", description="vintage date, YYYY-MM-DD"),
                order: str = "market_cap",
                dir: str = "desc",
-               limit: int = Query(50, le=500)):
+               limit: int = Query(50, ge=1, le=500)):
     conn = get_conn()
     try:
         rows = run_screen(conn, q, as_of, order, dir, limit)
@@ -28,7 +39,7 @@ def api_screen(q: str = Query("", description="e.g. 'roe > 15 and pe < 25'"),
             "results": [dict(r) for r in rows]}
 
 
-@router.get("/api/company/{ticker}")
+@dev_router.get("/api/company/{ticker}")
 def api_company(ticker: str):
     conn = get_conn()
     row = conn.execute("SELECT * FROM snapshot WHERE ticker = ?",
@@ -73,7 +84,7 @@ def api_chart(ticker: str, range: str = series.DEFAULT_RANGE):
     return {"points": points, **meta}
 
 
-@router.get("/api/refresh")
+@dev_router.get("/api/refresh")
 def api_refresh():
     """What the startup refresh is doing, or did last, and how fresh the data is.
 
@@ -91,25 +102,24 @@ def api_quote(symbols: str = Query("", description="comma-separated tickers")):
     """Quotes for the ticker tape. Delayed or at-close depending on config."""
     syms = [s.strip().upper() for s in symbols.split(",") if s.strip()][:40]
     if not syms:
-        return {"provider": quotes.provider(), "label": quotes.label(), "quotes": {}}
+        return {"label": quotes.label(), "quotes": {}}
     # Only tickers we cover: each unknown symbol would otherwise be one
     # request to the quote provider on our key, for anyone who asks.
     conn = get_conn()
     covered = [s for s in syms if conn.execute(
         "SELECT 1 FROM snapshot WHERE ticker = ? LIMIT 1", (s,)).fetchone()]
     return {
-        "provider": quotes.provider(),
         "label": quotes.label(),
         "quotes": quotes.get(conn, covered),
     }
 
 
-@router.get("/api/vintages")
+@dev_router.get("/api/vintages")
 def api_vintages():
     return {"vintages": screen.available_vintages(get_conn())}
 
 
-@router.get("/api/fields")
+@dev_router.get("/api/fields")
 def api_fields():
     return {"fields": sorted(set(screen.COLUMNS)),
             "operators": sorted(screen.OPERATORS),

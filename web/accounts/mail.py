@@ -4,13 +4,17 @@
 
 Without SMTP_HOST (development) the email is printed to the console and kept
 in `outbox`, so the links can be clicked locally and tests can read them.
-Production refuses to start without SMTP settings (see security.py).
+In production that never happens: security.config_problems() flags the
+missing SMTP_HOST at start, and an email that can't be sent is dropped with
+a warning that names neither the address nor the link.
 """
 
 import os
 import smtplib
 import ssl
 from email.message import EmailMessage
+
+from .. import security
 
 outbox = []                                    # development / tests only
 
@@ -22,6 +26,9 @@ def configured():
 def send(to, subject, body):
     sender = os.environ.get("MAIL_FROM", "us-screener <no-reply@localhost>")
     if not configured():
+        if security.PRODUCTION:
+            print(f"WARNING: email not sent ({subject!r}): SMTP_HOST is not set")
+            return
         outbox.append({"to": to, "subject": subject, "body": body})
         del outbox[:-50]
         print(f"\n--- email (not sent: no SMTP_HOST) ---\nTo: {to}\nSubject: {subject}\n\n{body}\n---\n")

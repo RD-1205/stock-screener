@@ -118,10 +118,21 @@ def view_cols(view):
     return TABLE_VIEWS.get(view, TABLE_VIEWS["overview"])[1]
 
 
+# Row caps. SQLite reads LIMIT -1 as "no limit", so every caller's number is
+# clamped here: a results page or HTMX fragment never shows more than
+# PAGE_MAX rows, and nothing (the CSV export included) more than EXPORT_MAX.
+PAGE_MAX = 200
+EXPORT_MAX = 5000
+
+
+def clamp(limit, top):
+    return max(1, min(int(limit), top))
+
+
 def run_screen(conn, q, as_of, order, direction, limit, index="", sector=""):
     return screen.run(
         conn, q or "", order_by=order, desc=(direction == "desc"),
-        limit=limit, select=ALL_SELECT, as_of=as_of or None,
+        limit=clamp(limit, EXPORT_MAX), select=ALL_SELECT, as_of=as_of or None,
         index=index or None, sector=sector or None,
     )
 
@@ -130,6 +141,7 @@ def results_ctx(conn, q, as_of, order, dir, limit, index, sector, view):
     """Everything the results table needs; shared by the page, the HTMX
     partial and the CSV export so the three can never disagree."""
     error, rows, matched = None, [], 0
+    limit = clamp(limit, PAGE_MAX)
     try:
         rows = run_screen(conn, q, as_of, order, dir, limit, index, sector)
         matched = screen.count(conn, q or "", as_of or None, index or None, sector or None)
