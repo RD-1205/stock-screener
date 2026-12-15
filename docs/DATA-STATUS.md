@@ -1,12 +1,12 @@
 # Data status
 
-Written by the nightly refresh at 2026-12-14 10:04 (local time).
+Written by the nightly refresh at 2026-12-14 21:15 (local time).
 Prices are end-of-day from Yahoo Finance; fundamentals are SEC EDGAR XBRL.
 
 | | |
 |---|---|
 | Prices through | 2026-12-14 |
-| Tickers priced that day | 1,061 |
+| Tickers priced that day | 1,087 |
 | Companies with fundamentals | 1,136 |
 | Market mood (2026-12-14) | 48 / 100, Neutral (3 of 7 components) |
 
@@ -31,6 +31,7 @@ Companies with market cap of $2B or more, close vs the previous close.
 
 | Started | Outcome |
 |---|---|
+| 2026-12-14 21:10:09 | ok |
 | 2026-12-14 09:52:45 | ok |
 | 2026-12-12 19:38:37 | ok |
 | 2026-12-11 19:28:50 | ok |
@@ -44,4 +45,3 @@ Companies with market cap of $2B or more, close vs the previous close.
 | 2026-12-03 22:00:03 | did not finish |
 | 2026-12-03 21:48:45 | did not finish |
 | 2026-12-03 21:40:19 | did not finish |
-| 2026-12-03 21:36:25 | did not finish |
