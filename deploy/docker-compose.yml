@@ -1,0 +1,171 @@
+# us-screener production stack. Run from this folder (so ./.env is found):
+#
+#   cd deploy && docker compose up -d --build
+#
+# Traffic arrives ONLY through the Cloudflare tunnel: nothing here publishes a
+# port to the host. Configure the tunnel's public hostname as
+# http://web:8000 in the Cloudflare Zero Trust dashboard.
+name: us-screener
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  logging: *logging
+
+# One image, built once, used by web and worker.
+x-app-image: &app-image
+  image: us-screener:latest
+  build:
+    context: ..
+    dockerfile: Dockerfile
+
+x-app-env: &app-env
+  SCREENER_ENV: production
+  SCREENER_AUTO_REFRESH: "0"          # data jobs run in `worker`, never in web
+  SCREENER_DB: /data/screener.db
+  SCREENER_LOGO_DIR: /cache/logo_cache
+  SCREENER_NEWS_IMG_DIR: /cache/news_img
+  SCREENER_PUBLIC_DEMO: ${SCREENER_PUBLIC_DEMO:-0}
+  SEC_USER_AGENT: ${SEC_USER_AGENT:-}
+  FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
+
+x-app-volumes: &app-volumes
+  - ${DATA_DIR:-/srv/us-screener}/data:/data          # screener.db (+ -wal/-shm): a directory, WAL needs to create files
+  - ${DATA_DIR:-/srv/us-screener}/cache:/cache        # logos, news images, worker state
+
+services:
+  web:
+    <<: [*hardening, *app-image]
+    command:
+      - sh
+      - -c
+      - >-
+        exec uvicorn web.app:app --host 0.0.0.0 --port 8000
+        --workers ${WEB_WORKERS:-1}
+        --no-server-header
+        --proxy-headers --forwarded-allow-ips=172.28.0.0/24
+    environment:
+      <<: *app-env
+      SITE_URL: ${SITE_URL:?set SITE_URL in deploy/.env}
+      SITE_NAME: ${SITE_NAME:-us-screener}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      # Real visitor IP = the CF-Connecting-IP header Cloudflare sets (see
+      # web/security.py). Safe only because the tunnel is the sole way in.
+      SCREENER_TRUST_PROXY: cloudflare
+      SCREENER_IMG_KEY: ${SCREENER_IMG_KEY:?set SCREENER_IMG_KEY in deploy/.env}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in deploy/.env}
+      DATABASE_URL: postgresql://screener:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/screener
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    volumes: *app-volumes
+    read_only: true
+    tmpfs: ["/tmp:size=256m"]
+    networks: [internal]
+    mem_limit: 3g
+    cpus: 3
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=5).status == 200 else 1)"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 40s
+
+  worker:
+    <<: [*hardening, *app-image]
+    command: ["python", "deploy/worker.py"]
+    environment:
+      <<: *app-env
+      WORKER_STATE: /cache/worker_state.json
+      WORKER_RUN_ON_START: ${WORKER_RUN_ON_START:-none}
+    volumes: *app-volumes
+    read_only: true
+    tmpfs: ["/tmp:size=1g"]
+    networks: [internal]
+    mem_limit: 6g
+    cpus: 3
+    healthcheck:
+      # the worker prints nothing to probe; "process is alive" is the check
+      test: ["CMD", "python", "-c", "import os; os.kill(1, 0)"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    # Not read_only: the official entrypoint wants to write to several places;
+    # nothing is published and only `internal` can reach it.
+    environment:
+      POSTGRES_USER: screener
+      POSTGRES_DB: screener
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}     # applied on FIRST start only
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [internal]
+    mem_limit: 1g
+    shm_size: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U screener -d screener"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  cloudflared:
+    <<: *hardening
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in deploy/.env}
+    read_only: true
+    networks: [internal]
+    mem_limit: 256m
+    depends_on:
+      web: {condition: service_healthy}
+
+  backup:
+    <<: *hardening
+    image: postgres:17-alpine
+    user: "10001:10001"
+    entrypoint: ["sh", "/backup.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: screener
+      PGDATABASE: screener
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ${DATA_DIR:-/srv/us-screener}/backups:/backups
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    networks: [internal]
+    mem_limit: 256m
+    depends_on:
+      postgres: {condition: service_healthy}
+
+networks:
+  internal:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24      # keep in step with --forwarded-allow-ips above
+
+volumes:
+  pgdata:

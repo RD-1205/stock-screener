@@ -1,0 +1,31 @@
+# Keep the build context small and free of secrets. The 3 GB market database
+# lives on the host and is bind-mounted, never baked into an image.
+.git
+.gitignore
+**/.env
+**/.env.*
+!**/.env.example
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.venv
+venv
+tests
+docs
+scripts
+_fixtures
+logs
+logo_cache
+news_img_cache
+powerbi_data
+export_for_powerbi.py
+*.mp4
+*.bat
+*.md
+test_chart_out.txt
+deploy/*
+!deploy/worker.py
+!deploy/requirements-extra.txt

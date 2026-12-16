@@ -1,0 +1,14 @@
+# Extra runtime dependencies for the container image, on top of
+# requirements.txt (which lists yfinance only as an optional, commented line).
+#
+# yfinance: the daily price refresh, index levels, the index-strip quotes and
+#           the 1D/5D intraday charts all go through it (screener/prices.py,
+#           markets.py, intraday.py). Without it the worker's price step
+#           errors out and charts fall back to stored data.
+# tzdata:   python:3.13-slim ships no system zoneinfo; the worker scheduler
+#           and quotes.market_open() need America/New_York.
+yfinance>=1.7
+tzdata
+# pillow:   optional; screener/imageproxy.py shrinks news thumbnails with it
+#           and serves the originals without it.
+pillow
