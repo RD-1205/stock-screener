@@ -4,7 +4,7 @@
 {% if d.error %}
   <div class="panel dim">News unavailable right now.</div>
 {% elif not d.rows %}
-  <div class="panel dim">{% if d.has_key %}No stories about {{ name }} in the last 30 days.{% elif production %}News is unavailable right now.{% else %}News needs FINNHUB_API_KEY.{% endif %}</div>
+  <div class="panel dim">{% if d.has_key %}No stories about {{ name }} in the last 30 days.{% elif production %}News is unavailable right now.{% else %}News needs a news-feed API key (see .env).{% endif %}</div>
 {% else %}
 <div class="cnews-cards">
   {% for r in d.cards %}
@@ -36,5 +36,5 @@
   </div>
 </details>
 {% endif %}
-<p class="dim panel-foot">Headlines link to the original publisher, via Finnhub. <a href="/news?ticker={{ ticker }}">{{ ticker }} on the News tab →</a></p>
+<p class="dim panel-foot">Headlines link to the original publisher. <a href="/news?ticker={{ ticker }}">{{ ticker }} on the News tab →</a></p>
 {% endif %}

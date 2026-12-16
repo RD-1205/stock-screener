@@ -142,7 +142,7 @@ def _finnhub_quote(symbol, key, timeout=8):
         "price": float(d["c"]),
         "change": float(d.get("d") or 0.0),
         "change_pct": float(d.get("dp") or 0.0),
-        "source": "finnhub",
+        "source": "live",
         "label": label,
         "as_of": as_of,
         "ts": ts,

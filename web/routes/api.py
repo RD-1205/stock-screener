@@ -1,9 +1,10 @@
 """The JSON API under /api, and the health check.
 
 Two routers:
-  router      what our own pages call (chart.js -> /api/chart, tape.js and
-              app.js -> /api/quote) plus /healthz. Always on, rate-limited
-              ("api" bucket in security.LIMITS).
+  router      /healthz. Always on, rate-limited ("api" bucket in
+              security.LIMITS).
+  price_router what our own pages call (chart.js -> /api/chart, tape.js and
+              app.js -> /api/quote). Not mounted in the public demo.
   dev_router  the rest of the JSON API (screen, company, vintages, fields,
               refresh status). No page uses it -- it was built for a future
               frontend and would hand anyone the whole dataset in a few
@@ -21,6 +22,7 @@ from web.core import get_conn
 from web.sitewide import _fresh_cache, data_freshness
 
 router = APIRouter()
+price_router = APIRouter()      # /api/chart and /api/quote: Yahoo / Finnhub data, off in the public demo
 dev_router = APIRouter()
 
 
@@ -50,7 +52,7 @@ def api_company(ticker: str):
             "annual": [{"year": y, **h} for y, h in annual_history(conn, row["cik"])]}
 
 
-@router.get("/api/chart/{ticker}")
+@price_router.get("/api/chart/{ticker}")
 def api_chart(ticker: str, range: str = series.DEFAULT_RANGE):
     """Price series for the chart island.
 
@@ -97,7 +99,7 @@ def api_refresh():
     return {"refresh": status, "freshness": data_freshness()}
 
 
-@router.get("/api/quote")
+@price_router.get("/api/quote")
 def api_quote(symbols: str = Query("", description="comma-separated tickers")):
     """Quotes for the ticker tape. Delayed or at-close depending on config."""
     syms = [s.strip().upper() for s in symbols.split(",") if s.strip()][:40]

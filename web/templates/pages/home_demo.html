@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "_partials/logo.html" import logo %}
+{% from "_partials/states.html" import empty %}
+
+{% block content %}
+{#
+  Public-demo home: SEC data only. Hero + search, the one demo notice,
+  ready-made screens (fundamentals only), the biggest companies by revenue.
+  The full home page (market mood, indexes, heatmap, movers, earnings, news)
+  is pages/home.html and needs third-party price data.
+#}
+
+<section class="home-hero">
+  <div class="home-hero-main">
+    <h1>Screen the market as it actually was</h1>
+    <p class="sub">US fundamentals parsed straight from SEC filings, filing dates
+      kept, so any screen replays against a past date.
+      {% if total %}<span class="mono">{{ "{:,}".format(total) }}</span> companies covered.{% endif %}</p>
+    <form action="/search" method="get" role="search" class="home-search">
+      <input type="search" name="q" data-search-input autocomplete="off"
+             placeholder="Search a company or ticker — Apple, AAPL…" aria-label="Search companies">
+      <button type="submit">Search</button>
+    </form>
+  </div>
+</section>
+
+<div class="home-section">{% include "_partials/demo_note.html" %}</div>
+
+<section class="home-section">
+  <div class="section-title"><h2>Ready-made screens</h2>
+    <a class="dim" href="/screener">Open the screener →</a></div>
+  <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">
+    {% for c in cards %}
+      <div class="panel">
+        <h3 style="font-size:var(--fs-base);margin-bottom:var(--sp-2)">{{ c.label }}</h3>
+        <code class="mono" style="display:block;font-size:var(--fs-sm);color:var(--text-2);
+              background:var(--surface-2);border-radius:var(--radius-sm);
+              padding:var(--sp-2);margin-bottom:var(--sp-3);word-break:break-word">{{ c.query }}</code>
+        <div class="row" style="justify-content:space-between">
+          <span class="dim mono" style="font-size:var(--fs-sm)">
+            {% if c.count is not none %}{{ c.count }} matches{% else %}—{% endif %}
+          </span>
+          <a class="btn btn-secondary" href="/screener?q={{ c.query|urlencode }}">Open</a>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="home-section">
+  <div class="section-title"><h2>Largest companies by revenue</h2>
+    <a class="dim" href="/stocks">All →</a></div>
+  {% if largest %}
+    <div class="panel table-scroll" style="padding:0">
+      <table>
+        <thead><tr><th>Ticker</th><th>Company</th><th>Revenue (TTM)</th><th>Net margin</th><th>ROE</th></tr></thead>
+        <tbody>
+          {% for r in largest %}
+            <tr>
+              <td><a class="with-logo" href="/stocks/{{ r.ticker }}">{{ logo(r.ticker, 18) }}{{ r.ticker }}</a></td>
+              <td>{{ r.name or '—' }}</td>
+              <td>{{ render_cell(r.revenue_ttm, 'money') }}</td>
+              <td>{{ render_cell(r.net_margin, 'pct') }}</td>
+              <td>{{ render_cell(r.roe, 'pct') }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {{ empty("No companies loaded yet", "Run the SEC ingest to populate the screener.", "/methodology", "How the data works") }}
+  {% endif %}
+  <p class="dim panel-foot">Trailing twelve months, from SEC filings.</p>
+</section>
+{% endblock %}

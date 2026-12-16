@@ -298,7 +298,7 @@ def apply_quote(points, meta, quote):
     meta = dict(meta)
     meta["quote_label"] = quote.get("label") or meta.get("quote_label") or "At close"
     meta["quote_source"] = quote.get("source") or "close"
-    if quote.get("source") != "finnhub" or quote.get("price") is None:
+    if quote.get("source") != "live" or quote.get("price") is None:
         return points, meta
 
     price = float(quote["price"])

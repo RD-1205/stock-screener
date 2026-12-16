@@ -10,7 +10,7 @@ from datetime import date
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 
-from screener import coverage
+from screener import coverage, demo
 from web import security
 from web.catalog import LISTS, SCREENS
 from web.content import legal
@@ -86,11 +86,13 @@ def search(request: Request, q: str = ""):
     if term:
         like = f"%{term}%"
         try:
+            size = demo.SIZE_COLUMN          # revenue in the demo: nothing price-derived
+            shown = "revenue_ttm, net_margin" if demo.PUBLIC_DEMO else "market_cap, price"
             rows = get_conn().execute(
-                "SELECT ticker, name, sic_description, market_cap, price "
-                "FROM snapshot WHERE ticker LIKE ? OR name LIKE ? "
-                "ORDER BY CASE WHEN ticker = ? THEN 0 "
-                "WHEN ticker LIKE ? THEN 1 ELSE 2 END, market_cap DESC LIMIT 50",
+                f"SELECT ticker, name, sic_description, {shown} "
+                f"FROM snapshot WHERE ticker LIKE ? OR name LIKE ? "
+                f"ORDER BY CASE WHEN ticker = ? THEN 0 "
+                f"WHEN ticker LIKE ? THEN 1 ELSE 2 END, {size} DESC LIMIT 50",
                 (like, like, term.upper(), f"{term.upper()}%"),
             ).fetchall()
         except Exception:                               # noqa: BLE001
@@ -104,6 +106,7 @@ def search(request: Request, q: str = ""):
 
 @router.get("/robots.txt", response_class=PlainTextResponse, include_in_schema=False)
 def robots():
+    off = "" if security.PUBLIC_DEMO else "Disallow: /news-img\nDisallow: /go/\n"   # route doesn't exist in the demo
     return (
         "User-agent: *\n"
         "Allow: /\n"
@@ -113,7 +116,7 @@ def robots():
         "Disallow: /screener?\n"
         "Disallow: /partials/\n"
         "Disallow: /results\n"
-        "Disallow: /news-img\n"
+        f"{off}"
         f"\nSitemap: {SITE_URL}/sitemap.xml\n"
     )
 
@@ -128,8 +131,8 @@ def sitemap():
     urls += [f"/lists/{slug}" for slug in LISTS]
     try:
         urls += [f"/stocks/{r[0]}" for r in get_conn().execute(
-            "SELECT ticker FROM snapshot WHERE ticker IS NOT NULL "
-            "ORDER BY market_cap DESC")]
+            f"SELECT ticker FROM snapshot WHERE ticker IS NOT NULL "
+            f"ORDER BY {demo.SIZE_COLUMN} DESC")]
     except Exception:                                   # noqa: BLE001
         pass
 

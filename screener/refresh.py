@@ -24,7 +24,7 @@ import threading
 import time
 from datetime import date, datetime, timedelta
 
-from . import (db, earnings, edgar, indexes, ingest, latest, markets, prices, segments, sentiment,
+from . import (db, demo, earnings, edgar, indexes, ingest, latest, markets, prices, segments, sentiment,
                transform)
 
 # Forms that carry the financial statements, i.e. the ones that change
@@ -384,11 +384,12 @@ def run(db_path=None, ua=None, log=lambda *_: None):
                        started=datetime.utcnow().isoformat(timespec="seconds"),
                        finished=None)
     try:
-        _timed("prices", lambda c: step_prices(c, log), db_path, log)
-        _timed("index levels", lambda c: step_index_levels(c, log), db_path, log)
-        _timed("snapshot", _snapshot, db_path, log)
-        _timed("sentiment", _sentiment, db_path, log)
-        _timed("earnings", earnings.step, db_path, log)
+        if not demo.PUBLIC_DEMO:     # Yahoo / Finnhub steps never run in the public demo
+            _timed("prices", lambda c: step_prices(c, log), db_path, log)
+            _timed("index levels", lambda c: step_index_levels(c, log), db_path, log)
+            _timed("snapshot", _snapshot, db_path, log)
+            _timed("sentiment", _sentiment, db_path, log)
+            _timed("earnings", earnings.step, db_path, log)
         _timed("indexes", _indexes, db_path, log)
 
         changed = _timed("filings", lambda c: step_filings(c, log, ua), db_path, log) or []

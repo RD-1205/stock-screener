@@ -9,7 +9,10 @@ actually does — enough to launch a free product, and a sane starting point to
 hand a lawyer before taking money. See docs/PRODUCT-PLAN.md §2.6.
 """
 
+import re
 from datetime import date
+
+from screener import demo
 
 UPDATED = "August 2026"
 
@@ -79,6 +82,17 @@ twelve months.</p>
 <h2>7. Changes</h2>
 <p>These terms may change. Material changes will be noted on this page with an
 updated date, and on the <a href="/changelog">changelog</a>.</p>
+
+<h2 id="data-sources">Data sources</h2>
+<ul>
+<li>SEC EDGAR: fundamentals and filings (public domain).</li>
+<li>Yahoo Finance, via the open-source yfinance library, and Finnhub: prices,
+quotes, intraday charts, news, logos, company profiles and analyst data.</li>
+<li>Wikipedia: index membership lists (CC BY-SA).</li>
+</ul>
+<p>Prices and quotes may be delayed or inaccurate. They are for information
+only and are not investment advice. This site is a non-commercial personal
+project.</p>
 """
 
 PRIVACY = """
@@ -191,16 +205,15 @@ approximation while <code>sentiment</code> data accumulates day by day.</p>
 <p>The homepage news feed is general market-moving headlines — macro,
 geopolitical, business — not just filings about individual companies. There
 is no free, fully-licensed comprehensive news API, so this uses
-<a href="https://finnhub.io" target="_blank" rel="noopener">Finnhub's</a>
-free tier: the same key already used for delayed quotes elsewhere on the
-site.</p>
+a third-party news feed on its free tier. Providers are listed under
+<a href="/terms#data-sources">Data sources</a> in the Terms.</p>
 <p>We show headline, source, and timestamp, and link out to the original
 article. We never republish article bodies — that's both a licensing
 requirement and the honest way to do this: we didn't report it, we're
 pointing you to whoever did.</p>
-<p>This is not curated or fact-checked by us beyond what Finnhub's feed
-provides. If the feed looks empty, it means no <code>FINNHUB_API_KEY</code>
-is configured or the provider is temporarily unreachable — not that nothing
+<p>This is not curated or fact-checked by us beyond what the news feed
+provides. If the feed looks empty, it means the feed isn't configured
+or the provider is temporarily unreachable — not that nothing
 happened in the market that day.</p>
 
 <h2>Known limitations</h2>
@@ -262,4 +275,9 @@ def get(slug):
     page = PAGES.get(slug)
     if not page:
         return None
-    return page[0], page[1], page[2], UPDATED
+    body = page[2]
+    if demo.PUBLIC_DEMO:        # the price, mood-gauge and news sections describe features that are off
+        body = re.sub(r'<h2 id="(?:mood|news)">.*?(?=<h2)', "", body, flags=re.S)
+        body = re.sub(r"<h2>Prices are delayed</h2>.*?(?=<h2)", "", body, flags=re.S)
+        body = re.sub(r"<li>Prices are end-of-day or delayed\.</li>\s*", "", body)
+    return page[0], page[1], body, UPDATED

@@ -104,12 +104,12 @@
     {% endfor %}
   </div>
   <p class="dim panel-foot">
-    Headlines link out to the original source; earnings schedule, EPS and revenue via Finnhub.
+    Headlines link out to the original source; earnings schedule, EPS and revenue from third-party data.
     Tags are the companies a headline names that we cover — matched conservatively, so a
     story can go untagged but shouldn't be tagged wrong. <a href="/methodology#news">How this works →</a>
   </p>
 {% elif not has_key %}
-  <div class="panel dim">{% if production %}News is unavailable right now.{% else %}No news feed configured. Set <code>FINNHUB_API_KEY</code> to enable it.{% endif %}</div>
+  <div class="panel dim">{% if production %}News is unavailable right now.{% else %}No news feed configured. Set the news API key in .env to enable it.{% endif %}</div>
 {% else %}
   <div class="panel dim">Nothing matches these filters right now.
     <a href="{{ q(v='all', s='', t='') }}">Show all news</a></div>

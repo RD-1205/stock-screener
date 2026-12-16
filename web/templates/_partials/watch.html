@@ -1,0 +1,29 @@
+{# The Watch control: sign-in link when signed out, else a plain form POST.
+   Usage: {% from "_partials/watch.html" import watch_button %}{{ watch_button(request, ticker) }} #}
+{% macro watch_button(request, ticker) -%}
+{% if accounts_on %}
+  {% set st = watch_state(request, ticker) if current_user(request) else none %}
+  {% if not current_user(request) %}
+    <a class="btn btn-secondary" href="/account/login?next={{ request.url.path | urlencode }}">☆ Watch</a>
+  {% elif st %}
+    {% set single = st.lists|length == 1 %}
+    {% if single and st.lists[0].id in st.have %}
+    <form method="post" action="/account/watchlists/remove" class="row" style="gap:var(--sp-2)">
+      {{ csrf_field(request) }}<input type="hidden" name="next" value="{{ request.url.path }}">
+      <input type="hidden" name="list_id" value="{{ st.lists[0].id }}"><input type="hidden" name="ticker" value="{{ ticker }}">
+      <button type="submit" class="btn-secondary" title="Remove from {{ st.lists[0].name }}">★ Watching</button>
+    </form>
+    {% else %}
+    <form method="post" action="/account/watchlists/add" class="row" style="gap:var(--sp-2)">
+      {{ csrf_field(request) }}<input type="hidden" name="next" value="{{ request.url.path }}">
+      <input type="hidden" name="ticker" value="{{ ticker }}">
+      {% if single %}<input type="hidden" name="list_id" value="{{ st.lists[0].id }}">
+      {% else %}<select name="list_id" aria-label="Watchlist">
+        {% for l in st.lists %}<option value="{{ l.id }}">{{ l.name }}{{ ' ✓' if l.id in st.have }}</option>{% endfor %}
+      </select>{% endif %}
+      <button type="submit" class="btn-secondary">☆ {{ 'Add' if not single else 'Watch' }}</button>
+    </form>
+    {% endif %}
+  {% endif %}
+{% endif %}
+{%- endmacro %}

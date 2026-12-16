@@ -55,10 +55,11 @@ migrations/*.sql   numbered schema changes, applied once each, in order
 
 ## Phase 3 — Personal features
 
-- Watchlists: several named lists; star a company from its page or the
-  screener; the ticker tape follows your first list.
-- Saved screens: name a screener query, rerun it later.
-- Settings now in `localStorage` (theme, home cards) saved to the account
+- Watchlists (done): several named lists at `/account/watchlists`; a Watch
+  control on company pages (screener rows and a ticker tape that follows
+  your first list are still to do).
+- Saved screens (pending): name a screener query, rerun it later.
+- Settings sync (pending): settings now in `localStorage` (theme, home cards) saved to the account
   when signed in, so they follow you across devices.
 
 ## Phase 4 — Paper trading

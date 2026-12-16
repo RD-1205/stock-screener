@@ -12,7 +12,7 @@ arrives free on every single filing. The division mapping below is the
 official SEC one.
 """
 
-from . import latest
+from . import demo, latest
 
 # SIC divisions, as published by the SEC. (low, high, label, slug)
 SIC_DIVISIONS = [
@@ -64,6 +64,14 @@ SORTS = {
     "roe_high": ("Highest ROE", "roe DESC"),
 }
 DEFAULT_SORT = "active"
+if demo.PUBLIC_DEMO:                      # no prices: order by SEC figures only
+    SORTS = {
+        "revenue": ("Largest by revenue", "revenue_ttm DESC"),
+        "roe_high": ("Highest ROE", "roe DESC"),
+        "margin": ("Highest net margin", "net_margin DESC"),
+        "growth": ("Fastest revenue growth", "revenue_cagr_3y DESC"),
+    }
+    DEFAULT_SORT = "revenue"
 
 
 def sector_of(sic):
@@ -131,6 +139,8 @@ def sics_for_sector(slug):
 
 def mcap_bands(conn):
     out = []
+    if demo.PUBLIC_DEMO:
+        return out
     for slug, label, lo, hi in MCAP_BANDS:
         clauses, params = ["market_cap IS NOT NULL"], []
         if lo is not None:
@@ -181,7 +191,7 @@ def browse(conn, sector=None, band=None, index=None, letter=None,
         elif sector == "unclassified":
             where.append("(c.sic IS NULL OR c.sic = '')")
 
-    if band:
+    if band and not demo.PUBLIC_DEMO:
         for slug, _, lo, hi in MCAP_BANDS:
             if slug == band:
                 where.append("s.market_cap IS NOT NULL")
@@ -202,6 +212,8 @@ def browse(conn, sector=None, band=None, index=None, letter=None,
         params.append(f"{letter.upper()}%")
 
     order = SORTS.get(sort, SORTS[DEFAULT_SORT])[1]
+    if demo.PUBLIC_DEMO:
+        return _browse_sec_only(conn, where, params, join_index, order, page, per_page)
 
     # Activity and day-change come from price_latest, one row per ticker
     # (screener/latest.py) -- deriving them from the full price history
@@ -233,6 +245,32 @@ def browse(conn, sector=None, band=None, index=None, letter=None,
         params + [per_page, (max(page, 1) - 1) * per_page],
     ).fetchall()
 
+    return {
+        "rows": [dict(r, sector=sector_of(r["sic"])[0]) for r in rows],
+        "total": total,
+        "page": max(page, 1),
+        "pages": max(1, -(-total // per_page)),
+    }
+
+
+def _browse_sec_only(conn, where, params, join_index, order, page, per_page):
+    """The public-demo browse: SEC figures only, no price table involved."""
+    base = f"""
+        FROM snapshot s
+        JOIN companies c USING (cik)
+        {join_index}
+        WHERE {' AND '.join(where)}
+    """
+    total = conn.execute(f"SELECT COUNT(*) {base}", params).fetchone()[0]
+    col = order.split()[0]                 # from SORTS above, not user input
+    rows = conn.execute(
+        f"""SELECT s.ticker, s.name, c.sic, s.sic_description, s.revenue_ttm,
+                   s.net_margin, s.roe, s.revenue_cagr_3y
+            {base}
+            ORDER BY s.{col} DESC NULLS LAST, s.ticker ASC
+            LIMIT ? OFFSET ?""",
+        params + [per_page, (max(page, 1) - 1) * per_page],
+    ).fetchall()
     return {
         "rows": [dict(r, sector=sector_of(r["sic"])[0]) for r in rows],
         "total": total,

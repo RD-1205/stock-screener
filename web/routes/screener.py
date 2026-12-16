@@ -17,7 +17,7 @@ router = APIRouter()
 def screener(request: Request,
              q: str = "",
              as_of: str = "",
-             order: str = "market_cap",
+             order: str = screen.DEFAULT_ORDER,
              dir: str = "desc",
              limit: int = 50,
              index: str = "",
@@ -62,7 +62,7 @@ def screener(request: Request,
 def results(request: Request,
             q: str = "",
             as_of: str = "",
-            order: str = "market_cap",
+            order: str = screen.DEFAULT_ORDER,
             dir: str = "desc",
             limit: int = 50,
             index: str = "",
@@ -75,7 +75,7 @@ def results(request: Request,
 
 
 @router.get("/results.csv")
-def results_csv(q: str = "", as_of: str = "", order: str = "market_cap",
+def results_csv(q: str = "", as_of: str = "", order: str = screen.DEFAULT_ORDER,
                 dir: str = "desc", limit: int = 2000, index: str = "", sector: str = "",
                 view: str = "overview"):
     """Export the current screen as CSV -- the single most-requested
@@ -119,7 +119,7 @@ def screens_index(request: Request):
 
 @router.get("/screens/{slug}", response_class=HTMLResponse)
 def screen_detail(request: Request, slug: str,
-                  order: str = "market_cap", dir: str = "desc", limit: int = 50):
+                  order: str = screen.DEFAULT_ORDER, dir: str = "desc", limit: int = 50):
     """A curated screen, pre-run, at a stable indexable URL.
 
     Unlike /screener?q=..., this has no arbitrary query parameter, so it's a

@@ -53,6 +53,8 @@ async def middleware(request: Request, call_next):
         response.delete_cookie(SID, path="/")           # expired or signed out elsewhere
     if request.url.path.startswith("/account"):
         response.headers["Cache-Control"] = "no-store"
+    elif request.state.user and "cache-control" not in response.headers:
+        response.headers["Cache-Control"] = "private, no-cache"   # pages carry this user's forms
     return response
 
 

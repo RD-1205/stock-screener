@@ -3,12 +3,17 @@
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
-from screener import markets, news, sentiment
+from screener import browse, markets, news, sentiment
+from web import security
 from web.blocks import earnings_today, heatmap_ctx, movers
+from web.catalog import screen_cards
 from web.charts import mood_gauge_svg
 from web.core import get_conn, templates
 
 router = APIRouter()
+# The price / news partials the landing page loads after first paint. Not
+# mounted at all in the public demo (see app.py).
+partials = APIRouter()
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -21,6 +26,15 @@ def home(request: Request):
         total = conn.execute("SELECT COUNT(*) FROM snapshot").fetchone()[0]
     except Exception:                                   # noqa: BLE001
         total = 0
+    if security.PUBLIC_DEMO:
+        # SEC-only home: search, ready-made screens, the biggest companies by revenue.
+        try:
+            largest = browse.browse(conn, per_page=8)["rows"]
+            cards = screen_cards(conn)
+        except Exception:                               # noqa: BLE001
+            largest, cards = [], []
+        return templates.TemplateResponse(request, "pages/home_demo.html", {
+            "total": total, "largest": largest, "cards": cards})
     mood = mood_svg = None
     try:
         mood = sentiment.latest(conn)
@@ -79,7 +93,7 @@ def _card(conn, sym):
     return (row[0], row[0], None, f"/stocks/{row[0]}", row[1] or row[0])
 
 
-@router.get("/partials/indexes", response_class=HTMLResponse, include_in_schema=False)
+@partials.get("/partials/indexes", response_class=HTMLResponse, include_in_schema=False)
 def partial_indexes(request: Request, active: str = "", cards: str = "", style: str = ""):
     """The strip of three market cards, loaded after the page so a slow
     quote never delays it, and re-polled every minute. `cards` is the
@@ -100,7 +114,7 @@ def partial_indexes(request: Request, active: str = "", cards: str = "", style: 
     })
 
 
-@router.get("/partials/card-options", include_in_schema=False)
+@partials.get("/partials/card-options", include_in_schema=False)
 def card_options(q: str = ""):
     """What the strip's picker offers for a search: matching indexes, then
     covered companies, biggest first."""
@@ -119,7 +133,7 @@ def card_options(q: str = ""):
     return {"options": opts}
 
 
-@router.get("/partials/home-news", response_class=HTMLResponse, include_in_schema=False)
+@partials.get("/partials/home-news", response_class=HTMLResponse, include_in_schema=False)
 def partial_home_news(request: Request):
     """Market headlines as picture cards in a sideways carousel: four in
     view, the rest a swipe or arrow away. Loaded after the page, since
@@ -132,17 +146,17 @@ def partial_home_news(request: Request):
     need = [r for r in rows[:20] if not r.get("image")]
     if need:
         try:
-            found = news.article_images(get_conn(), [r["url"] for r in need])
+            found = news.article_images(get_conn(), [r.get("source_url") or r["url"] for r in need])
         except Exception:                               # noqa: BLE001
             found = {}
         for r in need:
-            r["image"] = found.get(r["url"])
+            r["image"] = found.get(r.get("source_url") or r["url"])
     # pictures first, in feed order; a story without one still counts
     cards = ([r for r in rows[:20] if r.get("image")] + [r for r in rows[:20] if not r.get("image")])[:16]
     return templates.TemplateResponse(request, "_partials/news_carousel.html", {"cards": cards})
 
 
-@router.get("/partials/heatmap/{slug}", response_class=HTMLResponse, include_in_schema=False)
+@partials.get("/partials/heatmap/{slug}", response_class=HTMLResponse, include_in_schema=False)
 def partial_heatmap(request: Request, slug: str):
     if slug not in markets.HEATMAPS:
         raise HTTPException(404)

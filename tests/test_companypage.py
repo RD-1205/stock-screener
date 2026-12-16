@@ -319,7 +319,7 @@ def test_earnings_tab_still_shows_a_short_result():
     finally:
         restore()
     l = d["latest"]
-    assert l["date"] == "2026-11-02" and l["source"] == "Yahoo Finance" and l["rev"] is None
+    assert l["date"] == "2026-11-02" and l["source"] == "third-party data" and l["rev"] is None
     assert l["beat"] is True and d["upcoming"] is None
     assert [r["date"] for r in d["table"]] == ["2026-11-02", "2026-08-01"], "newest first"
     print("  OK  EPS-only result from the history when the calendar has nothing")

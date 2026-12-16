@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% from "_partials/logo.html" import logo %}
+{% from "_partials/states.html" import empty %}
+{% block title %}Watchlists — {{ site_name }}{% endblock %}
+{% block content %}
+<h1>Watchlists</h1>
+{% if note %}<p class="auth-note" role="status">{{ note }}</p>{% endif %}
+{% if error %}<p class="auth-error" role="alert">{{ error }}</p>{% endif %}
+
+<nav class="tabs tabs-page" aria-label="Your lists">
+  {% for l in lists %}
+    <a class="tab{{ ' is-active' if l.id == active.id }}" href="/account/watchlists?list={{ l.id }}"
+       {% if l.id == active.id %}aria-current="page"{% endif %}>{{ l.name }} <span class="dim">{{ l.n }}</span></a>
+  {% endfor %}
+</nav>
+
+<div class="panel table-scroll" style="padding:0">
+  {% if rows %}
+  <table class="fin-table">
+    <thead>
+      <tr>
+        <th>Ticker</th><th>Company</th><th style="text-align:left">Sector</th>
+        {% if show_prices %}<th>Price</th><th>Change</th>{% endif %}
+        <th>Revenue (TTM)</th><th>Net margin</th><th>Revenue growth (3y)</th><th>ROE</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td><a class="with-logo" href="/stocks/{{ r.ticker }}">{% if not public_demo %}{{ logo(r.ticker, 18) }}{% endif %}{{ r.ticker }}</a></td>
+        <td>{{ r.name or '—' }}</td>
+        <td style="text-align:left;font-family:var(--font-sans);color:var(--text-2)">{{ r.sector or '—' }}</td>
+        {% if show_prices %}
+        <td>{{ render_cell(r.price, 'usd') }}</td>
+        <td class="{{ 'up' if (r.change_pct or 0) > 0 else ('down' if (r.change_pct or 0) < 0 else '') }}">
+          {% if r.change_pct is not none %}{{ '%+.2f'|format(r.change_pct) }}%{% else %}—{% endif %}</td>
+        {% endif %}
+        <td>{{ render_cell(r.revenue_ttm, 'money') }}</td>
+        <td>{{ render_cell(r.net_margin, 'pct') }}</td>
+        <td>{{ render_cell(r.revenue_cagr_3y, 'pct') }}</td>
+        <td>{{ render_cell(r.roe, 'pct') }}</td>
+        <td>
+          <form method="post" action="/account/watchlists/remove">{{ csrf_field(request) }}
+            <input type="hidden" name="list_id" value="{{ active.id }}">
+            <input type="hidden" name="ticker" value="{{ r.ticker }}">
+            <button type="submit" class="btn-secondary" aria-label="Remove {{ r.ticker }}">Remove</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    {{ empty("This list is empty", "Find companies in the screener or on any company page, then press Watch.", "/screener", "Open the screener") }}
+  {% endif %}
+</div>
+
+<div class="panel account-block">
+  <h2 class="sub-h">Add a company</h2>
+  <form method="post" action="/account/watchlists/add" class="auth-form auth-inline">
+    {{ csrf_field(request) }}
+    <input type="hidden" name="list_id" value="{{ active.id }}">
+    <label>Ticker <input type="text" name="ticker" required maxlength="10" autocomplete="off" placeholder="AAPL"></label>
+    <button type="submit">Add</button>
+  </form>
+  <p class="dim" style="font-size:var(--fs-sm)">Up to {{ max_tickers }} companies per list.
+    {% if show_prices %}Price and change are from the last close we hold.{% endif %}</p>
+</div>
+
+<div class="panel account-block">
+  <h2 class="sub-h">Manage “{{ active.name }}”</h2>
+  <form method="post" action="/account/watchlists/rename" class="auth-form auth-inline">
+    {{ csrf_field(request) }}
+    <input type="hidden" name="list_id" value="{{ active.id }}">
+    <label>Rename <input type="text" name="name" value="{{ active.name }}" required maxlength="40"></label>
+    <button type="submit" class="btn-secondary">Rename</button>
+  </form>
+  {% if lists|length > 1 %}
+  <form method="post" action="/account/watchlists/delete" class="auth-form auth-inline">
+    {{ csrf_field(request) }}
+    <input type="hidden" name="list_id" value="{{ active.id }}">
+    <label><span>Delete this list and its {{ rows|length }} companies</span>
+      <span><input type="checkbox" required style="width:auto"> Yes, delete it</span></label>
+    <button type="submit" class="btn-danger">Delete list</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="panel account-block">
+  <h2 class="sub-h">New list</h2>
+  {% if lists|length < max_lists %}
+  <form method="post" action="/account/watchlists/new" class="auth-form auth-inline">
+    {{ csrf_field(request) }}
+    <label>Name <input type="text" name="name" required maxlength="40"></label>
+    <button type="submit">Create list</button>
+  </form>
+  {% else %}<p class="dim">You have the maximum of {{ max_lists }} lists.</p>{% endif %}
+</div>
+{% endblock %}

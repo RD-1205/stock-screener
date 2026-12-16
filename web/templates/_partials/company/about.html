@@ -1,11 +1,12 @@
 {# About: description and the facts a reader orients by -- sector,
-   exchange, indexes, HQ, size, leadership. Yahoo + Finnhub, cached. #}
+   exchange, indexes, HQ, size, leadership. third-party data, cached. #}
 {% if d.error %}
   <div class="panel dim">Company profile unavailable right now.</div>
 {% elif not d.has_any %}
   <div class="panel dim">No profile published for {{ ticker }} by our sources.</div>
 {% else %}
 <div class="about-grid">
+  {% if not public_demo %}
   <div class="panel about-text">
     {% if d.summary %}
       <p class="about-summary" data-clamp>{{ d.summary }}</p>
@@ -23,6 +24,7 @@
       </ul>
     {% endif %}
   </div>
+  {% endif %}
   <dl class="panel about-facts">
     {% for label, value in [
         ('Sector', d.sector), ('Industry', d.industry), ('Exchange', d.exchange),
@@ -37,5 +39,5 @@
     {% endif %}
   </dl>
 </div>
-<p class="dim panel-foot">Description and profile via Yahoo Finance and Finnhub; sector is the S&amp;P/GICS classification where the company is in an index.</p>
+<p class="dim panel-foot">{% if public_demo %}Industry from the SIC code on the SEC filing; sector and index membership from the S&amp;P/GICS lists where the company is in an index.{% else %}Description and profile: third-party data; sector is the S&amp;P/GICS classification where the company is in an index.{% endif %}</p>
 {% endif %}

@@ -70,7 +70,7 @@
   </div>
   <p class="muted" style="margin-top:12px;font-size:12px">
     {%- if as_of %}As of <span class="pill">{{ as_of }}</span>
-      &middot; using only filings that existed on that date.{% else %}Latest filings and last close.{% endif %}
+      &middot; using only filings that existed on that date.{% else %}Latest filings{% if not public_demo %} and last close{% endif %}.{% endif %}
     Click a row to open the company.
   </p>
 {% endif %}

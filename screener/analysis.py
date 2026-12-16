@@ -17,6 +17,8 @@ Two conventions worth stating once:
 
 from datetime import date
 
+from . import demo
+
 # Income statement / cash flow, in reading order.
 FLOW_ROWS = [
     ("revenue", "Revenue", "money"),
@@ -283,16 +285,20 @@ def peers(conn, cik, limit=8):
     a real classification, but it's free, it's on every filer, and 'nearest
     market cap in the same SIC' is a defensible peer set.
     """
+    size = demo.SIZE_COLUMN
     me = conn.execute(
-        "SELECT ticker, sic_description, market_cap FROM snapshot WHERE cik=?",
+        f"SELECT ticker, sic_description, {size} FROM snapshot WHERE cik=?",
         (cik,)).fetchone()
     if not me or not me["sic_description"]:
         return []
+    # In the public demo there are no price metrics: peers are sized by revenue.
+    cols = ("ticker, name, revenue_ttm, roe, net_margin, revenue_cagr_3y" if demo.PUBLIC_DEMO else
+            "ticker, name, market_cap, pe, pb, roe, net_margin, revenue_cagr_3y")
     return conn.execute(
-        "SELECT ticker, name, market_cap, pe, pb, roe, net_margin, revenue_cagr_3y "
-        "FROM snapshot WHERE sic_description = ? AND cik != ? AND ticker IS NOT NULL "
-        "ORDER BY ABS(COALESCE(market_cap,0) - ?) LIMIT ?",
-        (me["sic_description"], cik, me["market_cap"] or 0, limit),
+        f"SELECT {cols} "
+        f"FROM snapshot WHERE sic_description = ? AND cik != ? AND ticker IS NOT NULL "
+        f"ORDER BY ABS(COALESCE({size},0) - ?) LIMIT ?",
+        (me["sic_description"], cik, me[size] or 0, limit),
     ).fetchall()
 
 

@@ -146,7 +146,7 @@ def test_apply_quote_tips_last_point():
             "last_date": "2025-01-03", "quote_label": "At close",
             "quote_source": "close"}
     out, m = series.apply_quote(points, meta, {
-        "price": 112.5, "source": "finnhub", "label": "Near real-time",
+        "price": 112.5, "source": "live", "label": "Near real-time",
         "as_of": "2025-01-03",
     })
     assert out[-1][1] == 112.5

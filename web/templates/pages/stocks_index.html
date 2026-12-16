@@ -25,9 +25,9 @@
 <div class="browse">
   <aside class="browse-menu" id="filters" {% if not active_filters %}hidden{% endif %}>
     <div class="browse-group">
-      <h3>Activity</h3>
+      <h3>{{ 'Rank by' if public_demo else 'Activity' }}</h3>
       <ul>
-        {% for slug, (label, _) in sorts.items() if slug in ('active','gainers','losers','mcap') %}
+        {% for slug, (label, _) in sorts.items() if public_demo or slug in ('active','gainers','losers','mcap') %}
           <li><a href="{{ url_with(sort=slug) }}" {% if sort == slug %}aria-current="true"{% endif %}>{{ label }}</a></li>
         {% endfor %}
       </ul>
@@ -57,6 +57,7 @@
       </ul>
     </div>
 
+    {% if bands %}
     <div class="browse-group">
       <h3>Size</h3>
       <ul>
@@ -67,6 +68,7 @@
         {% if band %}<li><a href="{{ url_with(band='', page=1) }}" class="clear">Clear size</a></li>{% endif %}
       </ul>
     </div>
+    {% endif %}
 
     <div class="browse-group">
       <h3>Alphabetical</h3>
@@ -87,8 +89,9 @@
             <tr>
               <th>Ticker</th><th>Company</th>
               <th style="text-align:left">Sector</th>
-              <th>Price</th><th>Change</th><th>Volume</th>
-              <th>Mkt cap</th><th>P/E</th><th>ROE</th>
+              {% if public_demo %}<th>Revenue (TTM)</th><th>Net margin</th><th>ROE</th><th>Rev CAGR 3y</th>
+              {% else %}<th>Price</th><th>Change</th><th>Volume</th>
+              <th>Mkt cap</th><th>P/E</th><th>ROE</th>{% endif %}
             </tr>
           </thead>
           <tbody>
@@ -97,6 +100,12 @@
                 <td><a class="with-logo" href="/stocks/{{ r.ticker }}">{{ logo(r.ticker, 18) }}{{ r.ticker }}</a></td>
                 <td>{{ r.name or '—' }}</td>
                 <td style="text-align:left;font-family:var(--font-sans);color:var(--text-2)">{{ r.sector }}</td>
+                {% if public_demo %}
+                <td>{{ render_cell(r.revenue_ttm, 'money') }}</td>
+                <td>{{ render_cell(r.net_margin, 'pct') }}</td>
+                <td>{{ render_cell(r.roe, 'pct') }}</td>
+                <td>{{ render_cell(r.revenue_cagr_3y, 'pct') }}</td>
+                {% else %}
                 <td>{{ render_cell(r.price, 'usd') }}</td>
                 <td class="{{ 'up' if (r.change_pct or 0) > 0 else ('down' if (r.change_pct or 0) < 0 else '') }}">
                   {% if r.change_pct is not none %}{{ '%+.2f'|format(r.change_pct) }}%{% else %}—{% endif %}
@@ -105,6 +114,7 @@
                 <td>{{ render_cell(r.market_cap, 'money') }}</td>
                 <td>{{ render_cell(r.pe, 'num') }}</td>
                 <td>{{ render_cell(r.roe, 'pct') }}</td>
+                {% endif %}
               </tr>
             {% endfor %}
           </tbody>
@@ -119,9 +129,11 @@
         </nav>
       {% endif %}
 
+      {% if not public_demo %}
       <p class="dim" style="font-size:var(--fs-sm);margin-top:var(--sp-3)">
         Volume and change are from the last close we hold, not intraday.
       </p>
+      {% endif %}
     {% else %}
       {{ empty("Nothing matches these filters", "Try clearing one.", "/stocks", "Show all companies") }}
     {% endif %}

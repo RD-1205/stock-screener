@@ -1,7 +1,9 @@
 """Curated screens and lists, the results-table column sets, and running a
 screen for the screener page, its HTMX partial, the CSV export and the API."""
 
-from screener import screen
+import re
+
+from screener import demo, screen
 
 
 EXAMPLES = [
@@ -109,6 +111,34 @@ TABLE_VIEWS = {
                                   ("debt_to_equity", "D/E", "num"),
                                   ("current_ratio", "Current ratio", "num")]),
 }
+
+if demo.PUBLIC_DEMO:
+    # Price-based screens, lists and columns go; fundamentals-only ones stay.
+    def _priced(query):
+        return any(n in demo.PRICE_COLUMNS or screen.COLUMNS.get(n) in demo.PRICE_COLUMNS
+                   or n in ("mcap", "ev_ebit", "market_cap")
+                   for n in re.findall(r"[a-zA-Z_]+", query))
+    EXAMPLES = [(l, q) for l, q in EXAMPLES if not _priced(q)] + [
+        ("Quality and low debt", "roe > 15 and debt_to_equity < 1 and net_margin > 10"),
+        ("Profitable cash generators", "fcf > 500m and net_margin > 5"),
+        ("Fast growers", "revenue_growth > 25 and gross_margin > 40"),
+    ]
+    SCREENS = {slugify(l): (l, q) for l, q in EXAMPLES}
+    LISTS = {k: v for k, v in LISTS.items() if v["column"] not in demo.PRICE_COLUMNS}
+    LISTS["largest-companies-by-revenue"] = {
+        "title": "Largest companies by revenue", "column": "revenue_ttm", "direction": "desc",
+        "kind": "money", "positive": False,
+        "blurb": "Ranked by trailing twelve-month revenue from SEC filings."}
+    TABLE_COLS = [("ticker", "Ticker", "text"), ("name", "Company", "text"),
+                  ("revenue_ttm", "Revenue", "money"), ("roe", "ROE", "pct"),
+                  ("net_margin", "Net mgn", "pct"), ("debt_to_equity", "D/E", "num"),
+                  ("revenue_cagr_3y", "Rev CAGR", "pct")]
+    TABLE_VIEWS = {
+        "overview": ("Overview", TABLE_COLS),
+        "growth": ("Growth", [c for c in TABLE_VIEWS["growth"][1] if c[0] != "market_cap"]),
+        "profitability": TABLE_VIEWS["profitability"],
+        "balance": TABLE_VIEWS["balance"],
+    }
 
 SELECT = ", ".join(c[0] for c in TABLE_COLS)
 ALL_SELECT = ", ".join(dict.fromkeys(c[0] for _l, cols in TABLE_VIEWS.values() for c in cols))

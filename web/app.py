@@ -40,11 +40,13 @@ from web import formatting, sitewide                          # noqa: E402,F401
 from web.routes import api, home, markets as markets_pages, media, news, screener, site, stocks  # noqa: E402
 from web import userdb                                        # noqa: E402
 from web.accounts import routes as account_routes, web as account_web  # noqa: E402
+from web.personal import routes as personal_routes  # noqa: E402
 
 security.redact_access_log()
 
 templates.env.globals.update(current_user=account_web.current_user,
                              csrf_field=account_web.csrf_field,
+                             watch_state=personal_routes.watch_state,
                              accounts_on=userdb.configured())
 
 
@@ -75,7 +77,8 @@ async def lifespan(_app):
             kwargs=dict(db_path=os.environ.get("SCREENER_DB", "screener.db"),
                         ua=os.environ.get("SEC_USER_AGENT"), log=print))
         _app.state.refresh_thread.start()
-        markets.refresh_quotes_async()       # index strip has numbers by the first visit
+        if not security.PUBLIC_DEMO:         # no Yahoo calls in the public demo
+            markets.refresh_quotes_async()   # index strip has numbers by the first visit
     yield
 
 
@@ -199,7 +202,18 @@ async def server_error(request: Request, exc):
 # /{slug} catch-all, which would swallow /healthz, /robots.txt and friends
 # if it were matched earlier.
 
-for module in (media, home, news, markets_pages, screener, stocks, api, account_routes, site):
+# Routes that only serve Yahoo / Finnhub data are not mounted at all in the
+# public demo, so they answer with the normal 404 page: whole modules for
+# news, images and the index pages; the landing page's partials and
+# /api/chart + /api/quote as separate routers.
+PRICE_MODULES = (media, news, markets_pages)
+
+for module in (media, home, news, markets_pages, screener, stocks, api, account_routes, personal_routes, site):
     if module is site and not security.PRODUCTION:
         app.include_router(api.dev_router)      # JSON API no page uses: local only
-    app.include_router(module.router)
+    if not (security.PUBLIC_DEMO and module in PRICE_MODULES):
+        app.include_router(module.router)
+    if module is home and not security.PUBLIC_DEMO:
+        app.include_router(home.partials)
+    if module is api and not security.PUBLIC_DEMO:
+        app.include_router(api.price_router)

@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from screener import analysis, browse, companypage, markets, quotes, segments
+from web import security
 from web.charts import annual_history, bar_chart
 from web.core import get_conn, templates
 
@@ -82,7 +83,7 @@ def stocks_index(request: Request, sector: str = "", band: str = "",
 
 @router.get("/stocks/{ticker}", response_class=HTMLResponse)
 def company(request: Request, ticker: str):
-    if ticker.upper() in markets.SYMBOL_SLUG:          # an index, e.g. /stocks/^GSPC
+    if ticker.upper() in markets.SYMBOL_SLUG and not security.PUBLIC_DEMO:   # an index, e.g. /stocks/^GSPC
         return RedirectResponse(f"/markets/{markets.SYMBOL_SLUG[ticker.upper()]}", status_code=307)
     conn = get_conn()
     row = conn.execute(
@@ -103,9 +104,11 @@ def company(request: Request, ticker: str):
     # The price chart is the first thing on the page (R3.1), so the header
     # needs a quote and the chart needs to know whether there's anything to
     # draw. Both are cheap; the series itself is fetched by the client.
-    quote = quotes.get(conn, [tick]).get(tick) if tick else None
-    has_prices = bool(tick) and conn.execute(
-        "SELECT 1 FROM prices WHERE ticker=? LIMIT 1", (tick,)).fetchone() is not None
+    quote, has_prices = None, False
+    if not security.PUBLIC_DEMO:
+        quote = quotes.get(conn, [tick]).get(tick) if tick else None
+        has_prices = bool(tick) and conn.execute(
+            "SELECT 1 FROM prices WHERE ticker=? LIMIT 1", (tick,)).fetchone() is not None
 
     return templates.TemplateResponse(request, "company.html", {
         "c": row, "history": history,
@@ -130,6 +133,8 @@ COMPANY_PANELS = {
     "news": lambda conn, t, cik: companypage.company_news(conn, t),
     "timeline": lambda conn, t, cik: companypage.timeline(conn, t, cik),
 }
+if security.PUBLIC_DEMO:     # only the SEC-based panels exist; the rest were Yahoo / Finnhub
+    COMPANY_PANELS = {k: v for k, v in COMPANY_PANELS.items() if k in ("about", "timeline")}
 PANEL_SHARED = {"earnings_card": "earnings"}
 _panel_cache = {}
 PANEL_TTL = 900

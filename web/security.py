@@ -10,6 +10,8 @@ here, from environment variables, so app.py never branches on "are we live".
                         when the app really sits behind that proxy -- the
                         header is trivially forged otherwise.
   SCREENER_IMG_KEY      secret for signed news-image URLs (required in production)
+  SCREENER_PUBLIC_DEMO  1 = show SEC data only: no prices, charts, news, logos,
+                        analyst or ownership data (see screener/demo.py)
   SITE_URL              public origin, e.g. https://example.com (required in production)
 """
 
@@ -20,8 +22,11 @@ import secrets
 import threading
 import time
 
+from screener import demo
+
 ENV = os.environ.get("SCREENER_ENV", "development").strip().lower()
 PRODUCTION = ENV == "production"
+PUBLIC_DEMO = demo.PUBLIC_DEMO          # read once, in screener/demo.py
 
 
 def flag(name, default):
@@ -82,6 +87,7 @@ LIMITS = [
     # per-email lockout in accounts/service.py covers guesses spread over IPs.
     ("auth", 20, 600, ("/account/login", "/account/signup", "/account/forgot",
                        "/account/reset", "/account/verify", "/account/google")),
+    ("personal", 60, 60, ("/account/watchlists",)),
     ("api", 60, 60, ("/api/",)),
     ("media", 1500, 60, ("/logo/", "/news-img")),
     ("pages", 300, 60, ("/",)),

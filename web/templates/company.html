@@ -2,10 +2,11 @@
 {% from "_partials/states.html" import empty, partial %}
 {% from "_partials/fintable.html" import fintable %}
 {% from "_partials/logo.html" import logo %}
-{% block title %}{{ c['ticker'] }} — {{ c['name'] }} share price and financials{% endblock %}
-{% block description %}{{ c['name'] }} ({{ c['ticker'] }}) share price, financials with YoY growth, ratio history and peers, from SEC EDGAR filings.{% endblock %}
-{% block scripts %}<script src="{{ url_for('static', path='js/chart.js') }}?v={{ static_version('js/chart.js') }}" defer></script>
-<script src="{{ url_for('static', path='js/heatmap.js') }}?v={{ static_version('js/heatmap.js') }}" defer></script>{% endblock %}
+{% from "_partials/watch.html" import watch_button %}
+{% block title %}{{ c['ticker'] }} — {{ c['name'] }} {{ 'financials' if public_demo else 'share price and financials' }}{% endblock %}
+{% block description %}{{ c['name'] }} ({{ c['ticker'] }}) {{ '' if public_demo else 'share price, ' }}financials with YoY growth{{ '' if public_demo else ', ratio history' }} and peers, from SEC EDGAR filings.{% endblock %}
+{% block scripts %}{% if not public_demo %}<script src="{{ url_for('static', path='js/chart.js') }}?v={{ static_version('js/chart.js') }}" defer></script>
+<script src="{{ url_for('static', path='js/heatmap.js') }}?v={{ static_version('js/heatmap.js') }}" defer></script>{% endif %}{% endblock %}
 
 {% block content %}
 
@@ -15,6 +16,7 @@
     <div class="row" style="align-items:baseline;gap:var(--sp-3)">
       <h1 style="font-size:var(--fs-2xl);margin:0">{{ c['ticker'] }}</h1>
       <span class="muted" style="font-size:var(--fs-lg)">{{ c['name'] }}</span>
+      {{ watch_button(request, c['ticker']) }}
     </div>
   </div>
 </div>
@@ -50,9 +52,11 @@
 <nav class="subnav" aria-label="Sections" data-page-tabs>
   <a href="#overview">Overview</a>
   <a href="#financials">Financials</a>
+  {% if not public_demo %}
   <a href="#earnings">Earnings</a>
   <a href="#shareholding">Shareholding</a>
   <a href="#analysis">Analysis</a>
+  {% endif %}
 </nav>
 
 {# ---- Four tabs, one showing at a time: Overview (chart down to news),
@@ -64,11 +68,16 @@
 
 {# ---- at a glance. One dense rail, no cards. ---- #}
 <div class="keystats">
-  {% for k, label, kind in [
+  {% for k, label, kind in ([
+      ('revenue_ttm','Revenue TTM','money'), ('net_income_ttm','Net income TTM','money'),
+      ('eps_ttm','EPS','usd'), ('fcf_ttm','Free cash flow','money'),
+      ('gross_margin','Gross margin','pct'), ('net_margin','Net margin','pct'),
+      ('roe','ROE','pct'), ('debt_to_equity','D/E','num'),
+      ('revenue_cagr_3y','Revenue CAGR 3y','pct')] if public_demo else [
       ('market_cap','Mkt cap','money'), ('pe','P/E','num'), ('pb','P/B','num'),
       ('eps_ttm','EPS','usd'), ('ps','P/S','num'), ('roe','ROE','pct'),
       ('debt_to_equity','D/E','num'), ('net_margin','Net margin','pct'),
-      ('revenue_ttm','Revenue TTM','money')] %}
+      ('revenue_ttm','Revenue TTM','money')]) %}
     <div class="keystat">
       <span class="k">{{ label }}</span>
       <span class="v {{ 'dim' if c[k] is none }}">{{ render_cell(c[k], kind) }}</span>
@@ -77,7 +86,9 @@
 </div>
 
 <section id="chart">
-{% if has_prices %}
+{% if public_demo %}
+  {% include "_partials/demo_note.html" %}
+{% elif has_prices %}
   <div class="panel chart-panel" data-chart="{{ c['ticker'] }}">
     <div class="chart-legend" data-chart-legend>
       <span class="chart-legend-price" data-legend-price></span>
@@ -111,6 +122,7 @@
   </div>
 </section>
 
+{% if not public_demo %}
 <section id="analysts" class="lazy-section">
   <h2>Analyst consensus</h2>
   <div hx-get="/stocks/{{ c['ticker'] }}/panel/analysts" hx-trigger="revealed" hx-swap="outerHTML">
@@ -125,6 +137,7 @@
   </div>
 </section>
 
+{% endif %}
 <section id="timeline" class="lazy-section">
   <h2>Timeline</h2>
   <div hx-get="/stocks/{{ c['ticker'] }}/panel/timeline" hx-trigger="revealed" hx-swap="outerHTML">
@@ -132,13 +145,16 @@
   </div>
 </section>
 
+{% if not public_demo %}
 <section id="company-news" class="lazy-section">
   <h2>News</h2>
   <div hx-get="/stocks/{{ c['ticker'] }}/panel/news" hx-trigger="revealed" hx-swap="outerHTML">
     <div class="panel lazy-loading dim">Loading news…</div>
   </div>
 </section>
+{% endif %}
 
+{% if public_demo %}{% include "_partials/company/peers.html" %}{% endif %}
 </div>{# /overview #}
 
 <div id="financials" class="page-group">
@@ -197,6 +213,7 @@
   be computed honestly, not that it is zero.</p>
 </div>{# /financials #}
 
+{% if not public_demo %}
 <div id="earnings" class="page-group">
 <section id="earnings-detail" class="lazy-section major">
   <h2 class="major-h">Earnings</h2>
@@ -224,34 +241,8 @@
   </div>
 </section>
 
-{% if peers %}
-<section id="peers" class="sub-section">
-  <h3 class="sub-h">Peers</h3>
-  <p class="dim" style="font-size:var(--fs-sm);margin-bottom:var(--sp-3)">
-    Same SIC industry as reported on the filing, closest by market cap.
-  </p>
-  <div class="panel table-scroll" style="padding:0">
-    <table>
-      <thead><tr><th>Ticker</th><th>Company</th><th>Mkt cap</th><th>P/E</th>
-                 <th>P/B</th><th>ROE</th><th>Net margin</th><th>Rev CAGR</th></tr></thead>
-      <tbody>
-        {% for p in peers %}
-          <tr>
-            <td><a href="/stocks/{{ p['ticker'] }}">{{ p['ticker'] }}</a></td>
-            <td>{{ p['name'] or '—' }}</td>
-            <td>{{ render_cell(p['market_cap'], 'money') }}</td>
-            <td>{{ render_cell(p['pe'], 'num') }}</td>
-            <td>{{ render_cell(p['pb'], 'num') }}</td>
-            <td>{{ render_cell(p['roe'], 'pct') }}</td>
-            <td>{{ render_cell(p['net_margin'], 'pct') }}</td>
-            <td>{{ render_cell(p['revenue_cagr_3y'], 'pct') }}</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-</section>
-{% endif %}
+{% include "_partials/company/peers.html" %}
 
 </div>{# /analysis #}
+{% endif %}{# not public_demo #}
 {% endblock %}

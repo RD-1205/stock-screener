@@ -20,6 +20,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
 from .. import userdb
+from ..personal import watchlists
 
 SESSION_DAYS = 30
 SESSION_TOUCH = timedelta(minutes=10)         # how often last_seen_at is updated
@@ -174,6 +175,7 @@ def export(conn, user_id):
                          "user_agent": r["user_agent"]}
                         for r in conn.execute("SELECT * FROM sessions WHERE user_id = %s "
                                               "ORDER BY created_at", (user_id,))]}
+    out["watchlists"] = watchlists.export(conn, user_id)
     return out
 
 

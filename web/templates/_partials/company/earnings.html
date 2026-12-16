@@ -64,7 +64,7 @@
       {% if l.release %}<a href="{{ l.release }}" target="_blank" rel="noopener">Press release (8-K) on EDGAR ↗</a>{% endif %}
       {% if l.sec_q %}<a href="#financials" data-fin-goto="{{ l.sec_q.period_end }}">Quarter ended {{ l.sec_q.period_end|et_date }} in Financials →</a>{% endif %}
     </div>
-    <p class="dim panel-foot">Results and estimates via {{ l.source }}{% if l.sec_q %}; revenue and net income from the SEC filing{% endif %}.</p>
+    <p class="dim panel-foot">Results and estimates: {{ l.source }}{% if l.sec_q %}; revenue and net income from the SEC filing{% endif %}.</p>
   </div>
   {% endif %}
 {% endset %}
@@ -124,7 +124,7 @@
       </div>
     </div>
     {% if d.eps_svg %}<div data-pane="eps">{{ d.eps_svg|safe }}
-      <p class="dim panel-foot">EPS by report date: consensus estimate vs reported, via Yahoo Finance. Hover a quarter for exact figures.</p></div>{% endif %}
+      <p class="dim panel-foot">EPS by report date: consensus estimate vs reported (third-party data). Hover a quarter for exact figures.</p></div>{% endif %}
     {% if d.rev_svg %}<div data-pane="rev" {% if d.eps_svg %}hidden{% endif %}>{{ d.rev_svg|safe }}
       <p class="dim panel-foot">Revenue per fiscal quarter from SEC filings, against the consensus at each report.
         Past revenue consensus isn't published free anywhere, so we keep it from each report as it comes out

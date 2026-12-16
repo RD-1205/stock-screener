@@ -42,6 +42,50 @@ def _placeholder(url):
     return "yahoo_finance_en-US" in u or "finnhub.io/file/finnhub/logo" in u
 
 
+_AGGREGATOR_LINK = re.compile(r"^https://finnhub\.io/api/news\?id=([0-9a-f]{16,128})$")
+
+
+def outlink(url):
+    """The link a visitor gets. Feed links that go through the provider's own
+    redirector become /go/news/<id>, which resolves to the publisher on click
+    (web/routes/news.py), so pages never show the provider's address."""
+    m = _AGGREGATOR_LINK.match(url or "")
+    return f"/go/news/{m.group(1)}" if m else url
+
+
+def resolve_outlink(article_id, timeout=5):
+    """Publisher URL behind a /go/news/<id> link, or None."""
+    from . import imageproxy
+    if not re.fullmatch(r"[0-9a-f]{16,128}", article_id or ""):
+        return None
+    hit = _resolved.get(article_id)
+    if hit:
+        return hit
+
+    class _NoFollow(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+    opener = urllib.request.build_opener(_NoFollow)
+    req = urllib.request.Request(f"https://finnhub.io/api/news?id={article_id}",
+                                 headers={"User-Agent": _BROWSER_UA})
+    try:
+        opener.open(req, timeout=timeout)
+        return None                               # no redirect: nothing to send them to
+    except urllib.error.HTTPError as e:
+        loc = e.headers.get("Location") if e.code in (301, 302, 303, 307, 308) else None
+    except Exception:                             # noqa: BLE001
+        return None
+    if not loc or not imageproxy.public_https(loc) or _AGGREGATOR_LINK.match(loc):
+        return None
+    if len(_resolved) > 5000:
+        _resolved.clear()
+    _resolved[article_id] = loc
+    return loc
+
+
+_resolved = {}
+
+
 def _clean(raw):
     items = []
     for r in raw or []:
@@ -56,7 +100,8 @@ def _clean(raw):
         items.append({
             "headline": r["headline"],
             "source": r.get("source") or "",
-            "url": r["url"],
+            "url": outlink(r["url"]),
+            "source_url": r["url"],           # for server-side image lookup only
             "datetime": dt,
             # Finnhub's thumbnail, hotlinked from the publisher (not copied).
             # Generic placeholders (Yahoo's banner, Finnhub's Reuters logo)

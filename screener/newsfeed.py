@@ -218,7 +218,7 @@ def earnings_row(e, t):
 
 def _headline_row(item, t, given=()):
     tags = tags_for(item["headline"], t, given)
-    return {"kind": "news", "headline": item["headline"], "url": item["url"],
+    return {"kind": "news", "headline": item["headline"], "url": item["url"], "source_url": item.get("source_url"),
             "source": item["source"], "datetime": item["datetime"],
             "image": item.get("image"), "tags": tags, "sectors": _sectors(tags)}
 

@@ -2,8 +2,8 @@
   The Analysis section: one price-target scale with every firm's target on
   it, consensus over time, and each firm's latest call. Hovering a firm's
   row lights its dot on the scale and the other way round (app.js,
-  [data-pt-firm]). Consensus: Finnhub monthly counts. Firms and targets:
-  Yahoo Finance, each firm's latest action in the last 12 months.
+  [data-pt-firm]). Consensus: monthly counts. Firms and targets:
+  third-party data, each firm's latest action in the last 12 months.
 #}
 {% if d.error %}
   <div class="panel dim">Analyst data unavailable right now.</div>
@@ -191,5 +191,5 @@
   {% endif %}
 </div>
 {% endif %}
-<p class="dim panel-foot">Consensus via Finnhub (monthly counts); firm calls and targets via Yahoo Finance. Analyst views, not ours, and not advice.</p>
+<p class="dim panel-foot">Consensus (monthly counts), firm calls and targets: third-party data. Analyst views, not ours, and not advice.</p>
 {% endif %}

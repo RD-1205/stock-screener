@@ -25,7 +25,7 @@ from web import userdb  # noqa: E402
 from web.accounts import mail, service  # noqa: E402
 
 PW = "correct horse battery"
-TABLES = ("auth_failures", "email_tokens", "sessions", "users", "schema_migrations")
+TABLES = ("watchlist_items", "watchlists", "auth_failures", "email_tokens", "sessions", "users", "schema_migrations")
 
 
 def fresh():

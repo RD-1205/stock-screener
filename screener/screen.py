@@ -14,6 +14,8 @@ later if users ask.
 import re
 import time
 
+from . import demo
+
 # Allowlist. If a name isn't here it cannot reach the database -- this single
 # dict is your entire SQL-injection defense, so keep it exhaustive and typed.
 COLUMNS = {
@@ -209,6 +211,28 @@ METRIC_FORMAT = {
     for name in COLUMNS
 }
 
+
+# ---- public demo: drop every metric that depends on a price -------------
+# Done here, once, so the query parser, the filter chips, the field list and
+# the ordering all agree: a price metric is simply not a field.
+DEFAULT_ORDER = "market_cap"
+if demo.PUBLIC_DEMO:
+    DEFAULT_ORDER = "revenue"
+    COLUMNS = {k: v for k, v in COLUMNS.items() if v not in demo.PRICE_COLUMNS}
+    METRIC_GROUPS = [(g, [m for m in keys if m in COLUMNS]) for g, keys in METRIC_GROUPS]
+    METRIC_GROUPS = [(g, keys) for g, keys in METRIC_GROUPS if keys]
+    CHIP_METRICS = ["revenue_growth", "roe", "net_margin", "debt_to_equity",
+                    "gross_margin", "fcf"]
+    PRESETS = {k: v for k, v in PRESETS.items() if k in COLUMNS}
+    STARTING_POINTS = [
+        ("Quality and low debt", "roe >= 15 and debt_to_equity <= 1 and net_margin >= 10"),
+        ("High-margin compounders", "net_margin >= 20 and revenue_growth >= 12"),
+        ("Fast growers", "revenue_growth >= 25 and gross_margin >= 40"),
+        ("Cash generators", "fcf >= 500m and net_margin >= 5"),
+        ("Debt-light and profitable", "debt_to_equity <= 0.5 and net_margin >= 10 and roe >= 10"),
+    ]
+    METRIC_FORMAT = {k: v for k, v in METRIC_FORMAT.items() if k in COLUMNS}
+
 _ranges_cache = {"at": 0.0, "data": {}}
 RANGES_CACHE_TTL = 900  # seconds
 
@@ -249,6 +273,8 @@ def metric_ranges(conn):
 
 
 DEFAULT_SELECT = (
+    "ticker, name, revenue_ttm, roe, net_margin, debt_to_equity, revenue_cagr_3y"
+    if demo.PUBLIC_DEMO else
     "ticker, name, market_cap, price, pe, pb, roe, "
     "net_margin, debt_to_equity, revenue_cagr_3y"
 )
@@ -286,7 +312,7 @@ def _source(conn, query, as_of, index, sector):
     return "snapshot", f"({where}){uni}", params + uparams
 
 
-def run(conn, query, order_by="market_cap", desc=True, limit=50,
+def run(conn, query, order_by=DEFAULT_ORDER, desc=True, limit=50,
         select=DEFAULT_SELECT, as_of=None, index=None, sector=None):
     """Run a screen. `as_of` switches to the point-in-time table.
 

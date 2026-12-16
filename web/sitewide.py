@@ -7,7 +7,7 @@ import time
 from datetime import date
 from urllib.parse import quote_plus
 
-from screener import companyinfo, quotes, refresh, sentiment
+from screener import companyinfo, demo, quotes, refresh, sentiment
 from web import security
 from web.core import SITE_NAME, SITE_URL, get_conn, templates
 
@@ -18,6 +18,8 @@ NAV = [
     ("/stocks", "Stocks"),
     ("/lists", "Lists"),
 ]
+if security.PUBLIC_DEMO:                    # News is Finnhub's feed
+    NAV = [n for n in NAV if n[0] != "/news"]
 if not security.PRODUCTION:                 # the operator's work queue; /data is the public view
     NAV.append(("/coverage", "Coverage"))
 
@@ -29,6 +31,8 @@ def logo_url(ticker):
     """Cached logo URL for a ticker, or None. One query every five minutes
     loads them all (~1k short rows), so list pages that show dozens of
     companies never query, let alone call an API, per logo."""
+    if security.PUBLIC_DEMO:                            # logos come from Finnhub
+        return None
     now = time.monotonic()
     if now - _logo_cache["at"] > 300:
         try:
@@ -61,8 +65,8 @@ def footer_tickers(limit=12):
         return _ticker_cache["value"]
     try:
         rows = get_conn().execute(
-            "SELECT ticker FROM snapshot WHERE ticker IS NOT NULL "
-            "AND market_cap IS NOT NULL ORDER BY market_cap DESC LIMIT ?", (limit,)
+            f"SELECT ticker FROM snapshot WHERE ticker IS NOT NULL "
+            f"AND {demo.SIZE_COLUMN} IS NOT NULL ORDER BY {demo.SIZE_COLUMN} DESC LIMIT ?", (limit,)
         ).fetchall()
         value = [r[0] for r in rows]
     except Exception:                                   # noqa: BLE001
@@ -87,6 +91,8 @@ def tape_items():
     the layout would put a provider round-trip on the critical path of the
     whole site.
     """
+    if security.PUBLIC_DEMO:                            # no quotes in the demo
+        return []
     now = time.monotonic()
     if now - _tape_cache["at"] < TAPE_TTL and _tape_cache["value"]:
         return _tape_cache["value"]
@@ -129,6 +135,8 @@ def data_freshness():
 
     value = {"prices_through": None, "filings_checked": None}
     try:
+        if security.PUBLIC_DEMO:
+            raise LookupError                               # no price dates to show
         conn = get_conn()
         row = conn.execute(
             "SELECT MAX(p.date) FROM prices p WHERE p.ticker = "
@@ -150,6 +158,9 @@ templates.env.globals.update(
     site_name=SITE_NAME,
     site_url=SITE_URL,
     production=security.PRODUCTION,
+    public_demo=security.PUBLIC_DEMO,
+    demo_note=demo.NOTE,
+    demo_url=demo.DEMO_URL,
     # optional: the footer shows Contact only when this is set
     contact_email=os.environ.get("CONTACT_EMAIL") or None,
     nav_items=NAV,

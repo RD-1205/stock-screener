@@ -53,9 +53,9 @@ def market_news_partial(request: Request):
     rows = [dict(r) for r in rows]
     need = [r for r in rows[:8] if not r.get("image")]
     if need:
-        found = news.article_images(conn, [r["url"] for r in need])
+        found = news.article_images(conn, [r.get("source_url") or r["url"] for r in need])
         for r in need:
-            r["image"] = found.get(r["url"])
+            r["image"] = found.get(r.get("source_url") or r["url"])
     cards = [r for r in rows[:10] if r.get("image")][:4] or rows[:4]
     rest = [r for r in rows if r not in cards][:10]
     return templates.TemplateResponse(request, "_partials/market_news.html",

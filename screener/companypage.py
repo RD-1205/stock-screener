@@ -15,7 +15,7 @@ import statistics
 from datetime import date, datetime, timedelta
 from html import escape
 
-from . import companyinfo, edgar, news, newsfeed
+from . import companyinfo, demo, edgar, news, newsfeed
 from . import earnings as reports
 
 
@@ -33,6 +33,8 @@ def _safe(fn):
 
 @_safe
 def about(conn, ticker):
+    if demo.PUBLIC_DEMO:                 # no Yahoo / Finnhub profile: SEC and index facts only
+        return _about_sec(conn, ticker)
     yh, _ = companyinfo.get(conn, ticker, "yh_profile")
     fh, _ = companyinfo.get(conn, ticker, "fh_profile")
     gics = conn.execute("SELECT sector, sub_industry FROM gics WHERE ticker = ?", (ticker,)).fetchone()
@@ -50,6 +52,17 @@ def about(conn, ticker):
         "officers": yh.get("officers") or [],
         "has_any": bool(yh or fh),
     }
+
+
+def _about_sec(conn, ticker):
+    gics = conn.execute("SELECT sector, sub_industry FROM gics WHERE ticker = ?", (ticker,)).fetchone()
+    sic = conn.execute("SELECT sic_description FROM snapshot WHERE ticker = ?", (ticker,)).fetchone()
+    members = [r[0] for r in conn.execute(
+        "SELECT index_name FROM index_members WHERE ticker = ? ORDER BY index_slug", (ticker,))]
+    return {"summary": None, "sector": gics[0] if gics else None,
+            "industry": (gics[1] if gics else None) or (sic[0] if sic else None),
+            "exchange": None, "indexes": members, "hq": None, "employees": None,
+            "ipo": None, "website": None, "officers": [], "has_any": True}
 
 
 # ------------------------------------------------------------------ analysts
@@ -550,7 +563,7 @@ def earnings(conn, ticker, cik):
         e = rep[-1]
         latest = {"date": e["date"], "hour": HOURS.get(e["hour"], ""), "raw_hour": e["hour"],
                   "fq": _fq(e), "eps": e["eps"], "eps_est": e["eps_est"],
-                  "rev": e["rev"], "rev_est": e["rev_est"], "source": "Finnhub"}
+                  "rev": e["rev"], "rev_est": e["rev_est"], "source": "third-party data"}
     else:
         past = [e for e in eps if e["actual"] is not None and e["date"] <= today]
         if past:
@@ -558,7 +571,7 @@ def earnings(conn, ticker, cik):
             latest = {"date": e["date"], "hour": HOURS.get(e.get("hour"), ""),
                       "raw_hour": e.get("hour") or "", "fq": None,
                       "eps": e["actual"], "eps_est": e["estimate"], "rev": None, "rev_est": None,
-                      "source": "Yahoo Finance"}
+                      "source": "third-party data"}
     if latest:
         latest["eps_surprise"] = _surprise(latest["eps"], latest["eps_est"])
         latest["rev_surprise"] = _surprise(latest["rev"], latest["rev_est"])
@@ -711,9 +724,9 @@ def company_news(conn, ticker, days=30):
     # image (og:image) for the newest ones that lack it.
     need = [r for r in recent[:8] if not r.get("image")]
     if need:
-        found = news.article_images(conn, [r["url"] for r in need])
+        found = news.article_images(conn, [r.get("source_url") or r["url"] for r in need])
         for r in need:
-            r["image"] = found.get(r["url"])
+            r["image"] = found.get(r.get("source_url") or r["url"])
     cards = [r for r in recent if r.get("image")][:4]
     cards += [r for r in recent if r not in cards][:4 - len(cards)]
     cards.sort(key=lambda r: r["datetime"] or datetime.min, reverse=True)
@@ -772,17 +785,18 @@ def _why(conn, ticker, day, t):
 def timeline(conn, ticker, cik):
     today = date.today()
     since = (today - timedelta(days=365)).isoformat()
-    t = newsfeed.tagger(conn)
+    t = None if demo.PUBLIC_DEMO else newsfeed.tagger(conn)
     events = []
 
-    for day, move, close in big_moves(conn, ticker, since):
+    sec_only = demo.PUBLIC_DEMO          # 8-K filings only: no price moves, news or estimates
+    for day, move, close in ([] if sec_only else big_moves(conn, ticker, since)):
         why = _why(conn, ticker, day, t)
         events.append({"date": day, "kind": "move", "up": move > 0,
                        "title": f"Stock {'jumped' if move > 0 else 'fell'} {abs(move) * 100:.1f}% to ${close:,.2f}",
                        "detail": why["headline"] if why else "No company headline found for that day.",
                        "url": why["url"] if why else None, "source": why["source"] if why else None})
 
-    eps, _ = companyinfo.get(conn, ticker, "eps_history")
+    eps = [] if sec_only else companyinfo.get(conn, ticker, "eps_history")[0]
     for e in eps or []:
         if e["date"] < since or e["date"] > today.isoformat():
             continue
@@ -816,7 +830,7 @@ def timeline(conn, ticker, cik):
         except Exception:                                 # noqa: BLE001
             pass                                          # EDGAR down: other events still show
 
-    news_rows = company_news(conn, ticker, days=30).get("rows", [])
+    news_rows = [] if sec_only else company_news(conn, ticker, days=30).get("rows", [])
     for it in news_rows:
         h = it["headline"].lower()
         if PRODUCT_RE.search(h) and it.get("datetime"):

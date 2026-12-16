@@ -34,7 +34,11 @@
     {% endfor %}
   </ol>
 </div>
+{% if public_demo %}
+<p class="dim panel-foot">Last 12 months of leadership, deal and governance events, from 8-K filings{% if not d.sec %} (needs SEC_USER_AGENT){% endif %}.</p>
+{% else %}
 <p class="dim panel-foot">Last 12 months. Price moves: at least 5% and 2.5× this stock's usual daily move,
   paired with the company's headline from that day or the day before — a likely cause, not a proven one.
   Leadership, deals and governance from 8-K filings{% if not d.sec %} (needs SEC_USER_AGENT){% endif %}; product news from the last 30 days of headlines.</p>
+{% endif %}
 {% endif %}

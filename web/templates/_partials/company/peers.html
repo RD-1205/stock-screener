@@ -1,0 +1,35 @@
+{# Same-industry companies, closest in size. Used by company.html. #}
+{% if peers %}
+<section id="peers" class="sub-section">
+  <h3 class="sub-h">Peers</h3>
+  <p class="dim" style="font-size:var(--fs-sm);margin-bottom:var(--sp-3)">
+    Same SIC industry as reported on the filing, closest by {{ 'revenue' if public_demo else 'market cap' }}.
+  </p>
+  <div class="panel table-scroll" style="padding:0">
+    <table>
+      <thead><tr><th>Ticker</th><th>Company</th>
+                 {% if public_demo %}<th>Revenue TTM</th>{% else %}<th>Mkt cap</th><th>P/E</th><th>P/B</th>{% endif %}
+                 <th>ROE</th><th>Net margin</th><th>Rev CAGR</th></tr></thead>
+      <tbody>
+        {% for p in peers %}
+          <tr>
+            <td><a href="/stocks/{{ p['ticker'] }}">{{ p['ticker'] }}</a></td>
+            <td>{{ p['name'] or '—' }}</td>
+            {% if public_demo %}
+            <td>{{ render_cell(p['revenue_ttm'], 'money') }}</td>
+            {% else %}
+            <td>{{ render_cell(p['market_cap'], 'money') }}</td>
+            <td>{{ render_cell(p['pe'], 'num') }}</td>
+            <td>{{ render_cell(p['pb'], 'num') }}</td>
+            {% endif %}
+            <td>{{ render_cell(p['roe'], 'pct') }}</td>
+            <td>{{ render_cell(p['net_margin'], 'pct') }}</td>
+            <td>{{ render_cell(p['revenue_cagr_3y'], 'pct') }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
