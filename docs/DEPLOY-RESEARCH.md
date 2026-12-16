@@ -140,3 +140,38 @@ Zero-dollar fallback: launch as a fundamentals-and-filings site (EDGAR only), wi
 - Nasdaq 23/5: https://nasdaq.com/docs/nasdaq-global-trading-hours-faqs-for-issuers ; https://www.nasdaqtrader.com/TraderNews.aspx?id=dn2026-8
 - Marketaux: https://marketaux.com/pricing (search snippet)
 - Pages that failed or were unreadable: Nasdaq 23-5 page (timeout), NYSE market-data page (no fee text), Stooq (empty), Databento pricing (no content), FMP pricing (403), Nasdaq data-policy PDF (unparsed).
+
+
+## 9. Free EOD follow-up (2026-12-14)
+
+Question: does any FREE source let a public site show US EOD OHLCV (~1,150 tickers) and ideally 15-min delayed quotes? Short answer: **no source found is both free and explicitly cleared for public display of US stock prices.** The nearest candidates are Databento US Equities Mini (no exchange fees, but not free and display terms unconfirmed), IEX delayed data (free per SEC filings, but IEX-only trades and policy text not read), and Marketstack Basic ($9.99/mo, commercial use, but display clause not read). Pages read: about 16; many vendor pages returned no licence text, so "unverified" is common.
+
+| # | Lead | Verdict | Key clause (primary source) | Limits / notes |
+|---|---|---|---|---|
+| 1 | Databento US Equities Mini (EQUS.MINI), successor to retired DBEQ.BASIC | **OK with conditions (unverified for website display)** | "without licensing restrictions" for redistribution; "No exchange license fees" ([blog](https://databento.com/blog/databento-us-equities-mini-now-available), [catalog](https://databento.com/catalog/us-equities)) | Not free: usage-based, or Standard $199/mo. Composite of several NMS venues and ATSs, top-of-book; history from 2023-03-28. OHLCV-1d is a listed schema on other datasets; not confirmed for Mini. Free credits not stated on pages read (unverified). Old DBEQ.BASIC was IEX/NYSE National/NYSE Chicago only, flat $825/mo, retired 2025-01. Public-website display not addressed explicitly. Ingest: Python client, one daily historical ohlcv-1d request for all symbols. |
+| 2 | IEX Exchange own data (TOPS/DEEP/HIST) | **OK with conditions (unverified)** | "does not currently charge fees for Delayed IEX Market Data" ([SEC filing 34-93557](https://www.sec.gov/file/34-93557), via snippet) | Delayed = 15+ min. 2025 filing (SR-IEX-2025-01) reclassified data under 15 min as real-time/fee-bearing. IEX-only trades, so close is IEX last trade, not the official close, and volume is a small share of the market. Attribution wording not found. Historical PCAP "not currently available for direct download" ([iextrading.com](https://iextrading.com/trading/market-data/)); access by contacting marketops. Databento says live IEX TOPS ended 2025-02-01. Heavy to ingest (pcap parsing). Poor fit. |
+| 3 | Nasdaq Data Link | **Not allowed / not available free** | "End of Day US Prices" (EOD) is Premium ([docs](https://docs.data.nasdaq.com/docs/data-organization), via snippet) | Free WIKI EOD prices frozen 2018-04 (secondary sources, unverified). Some products "licensed only for select use cases". |
+| 4 | Marketstack | **Free: Not allowed. Paid Basic: unclear** | Free plan labelled "Non-Commercial Use" ([product page](https://marketstack.com/product)) | Free: 100 req/mo, 1 yr history. Basic $9.99/mo ($8.99 yearly): 10,000 req/mo, 10 yrs, commercial use, IEX intraday. US data "licensed and sourced from Tiingo". Terms page redirects to APILayer legal index; the redistribution / public display clause was not read. Cheapest paid candidate; ~1,150 tickers x 1 call/day fits 10,000 req/mo if batched (unverified). Ask support in writing about public display. |
+| 5 | Stooq | **Unclear** | No terms found (homepage fetch empty; search found no regulamin) | Do not use publicly without written permission. |
+| 6a | Tiingo (extra) | **Free: Not allowed** | Free licence "Internal Use Only": may not "display or share the data" ([pricing](https://www.tiingo.com/about/pricing)) | Commercial internal $50/mo; redistribution priced separately, not listed. Marketstack's US data comes from Tiingo. |
+| 6b | Exchanges / CTA delayed-data policy | **Unclear** | CTA delayed-data policy PDF would not parse | Widely believed free to display 15-min delayed data via a licensed vendor, but I could not read the clause: unverified. Exchanges do not themselves supply a free feed. Nasdaq data policies PDF also would not parse. |
+| 6c | Exchange-published official closing prices | **Not found** | None found | No free, public-display-cleared closing price file located. |
+
+### Notes
+- **Free means "personal or internal" everywhere we looked.** Display rights follow vendor commercial/redistribution plans, matching section 1 of this file.
+- **Best realistic path:** (a) Databento Mini on usage-based billing for daily OHLCV, after emailing Databento to confirm public-website display of derived EOD bars and whether Mini includes ohlcv-1d; or (b) Marketstack Basic at $9.99/mo after written confirmation of display rights. Both are cheap, neither is free.
+- **Delayed quotes:** no free source confirmed. IEX delayed data is free per filings but IEX-only.
+- **Consolidated vs venue data:** IEX or single-venue closes will differ from official closes; label them clearly if used.
+- **Not checked:** Alpaca free IEX feed, Polygon/Massive free tier, Twelve Data (not in the lead list; earlier sections cover some).
+
+### Sources
+- https://databento.com/blog/databento-us-equities-mini-now-available
+- https://databento.com/catalog/us-equities
+- https://databento.com/blog/us-stock-market-data (DBEQ.BASIC, legacy)
+- https://iextrading.com/trading/market-data/
+- https://www.sec.gov/file/34-93557 and other IEX SEC filings (search snippets only; unverified)
+- https://docs.data.nasdaq.com/docs/data-organization (snippet only)
+- https://marketstack.com/product ; https://www.ideracorp.com/legal/APILayer (index only, no clauses)
+- https://www.tiingo.com/about/pricing
+- https://stooq.com/ (no terms found)
+- https://ctaplan.com/policy ; https://www.nyse.com/publicdocs/ctaplan/Policy_Delayed_Market_Data.pdf (unreadable PDF)
