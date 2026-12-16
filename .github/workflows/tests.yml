@@ -1,0 +1,46 @@
+# Runs every test file on each push and pull request. Deploy only when green.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: screener_app
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+          POSTGRES_DB: screener_users_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U screener_app" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://screener_app:ci-only-not-a-secret@localhost:5432/screener_users_test
+      SCREENER_AUTO_REFRESH: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install exact versions
+        run: pip install --no-deps -r requirements.lock pip-audit
+      - name: Known vulnerabilities
+        run: pip-audit -r requirements.lock --no-deps --disable-pip --progress-spinner off
+      - name: Tests
+        run: |
+          failed=0
+          for f in tests/test_*.py; do
+            echo "::group::$f"
+            python "$f" || failed=1
+            echo "::endgroup::"
+          done
+          exit $failed

@@ -14,6 +14,10 @@ itsdangerous>=2.2        # signs the short-lived Google sign-in cookie
 
 # Tests (TestClient):
 httpx>=0.27
+python-multipart>=0.0.20 # FastAPI needs it to read HTML form posts (sign-in, watchlists)
+yfinance>=1.7            # daily + intraday prices, index levels
+tzdata                   # time zones on slim Linux images (no system zoneinfo)
+pillow                   # shrinks cached news thumbnails
 
 # Optional: only needed for `prices --provider yfinance`. The pipeline's
 # stooq/eodhd paths still need nothing but stdlib -- yfinance is a real

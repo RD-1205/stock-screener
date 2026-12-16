@@ -28,4 +28,4 @@ export_for_powerbi.py
 test_chart_out.txt
 deploy/*
 !deploy/worker.py
-!deploy/requirements-extra.txt
+!requirements.lock

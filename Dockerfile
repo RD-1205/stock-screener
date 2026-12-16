@@ -8,10 +8,11 @@ FROM python:3.13-slim AS builder
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN python -m venv /venv
 ENV PATH="/venv/bin:$PATH"
-COPY requirements.txt deploy/requirements-extra.txt /tmp/req/
+COPY requirements.lock /tmp/req/
 # binary wheels only: if one is missing for aarch64 the build fails loudly
 # instead of silently compiling for twenty minutes.
-RUN pip install --only-binary=:all: -r /tmp/req/requirements.txt -r /tmp/req/requirements-extra.txt
+# Exact versions from requirements.lock (no resolver surprises on the server).
+RUN pip install --only-binary=:all: --no-deps -r /tmp/req/requirements.lock
 
 # ---- runtime ---------------------------------------------------------------
 FROM python:3.13-slim
