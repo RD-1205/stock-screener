@@ -35,6 +35,8 @@ x-app-env: &app-env
   SCREENER_PUBLIC_DEMO: ${SCREENER_PUBLIC_DEMO:-0}
   SEC_USER_AGENT: ${SEC_USER_AGENT:-}
   FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
+  HEALTH_TOKEN: ${HEALTH_TOKEN:-}     # private /healthz/data; unset = that URL is a 404
+  ALERT_EMAIL: ${ALERT_EMAIL:-}       # owner address for data-failure alerts
 
 x-app-volumes: &app-volumes
   - ${DATA_DIR:-/srv/us-screener}/data:/data          # screener.db (+ -wal/-shm): a directory, WAL needs to create files
@@ -91,6 +93,11 @@ services:
       <<: *app-env
       WORKER_STATE: /cache/worker_state.json
       WORKER_RUN_ON_START: ${WORKER_RUN_ON_START:-none}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     volumes: *app-volumes
     read_only: true
     tmpfs: ["/tmp:size=1g"]

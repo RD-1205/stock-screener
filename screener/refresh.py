@@ -192,6 +192,15 @@ def fill_gaps_from_quotes(conn, tickers, log, quote=_quote, pause=1.05, min_tick
     return filled
 
 
+def _health(component, good, code="ERROR"):
+    """One-line health record; can never break a refresh."""
+    try:
+        from . import health
+        health.ok(component) if good else health.fail(component, code)
+    except Exception:                                        # noqa: BLE001
+        pass
+
+
 def step_prices(conn, log):
     tickers = _price_tickers(conn)
     if not tickers:
@@ -231,6 +240,7 @@ def step_prices(conn, log):
 
     filled = fill_gaps_from_quotes(conn, tickers, log)
     latest.rebuild(conn)          # movers, heatmaps and lists read this, not the history
+    _health("prices", bool(stored["bars"]) or not (known or unpriced))
     detail = f"{stored['bars']:,} bars"
     if filled:
         detail += f", {filled} filled from Finnhub"
@@ -337,6 +347,10 @@ def _timed(name, fn, db_path, log):
     finally:
         conn.close()
     _record(name, state, detail, time.monotonic() - t0)
+    if name == "filings" and state != "skipped":
+        _health("sec", state == "ok")
+    elif name == "prices" and state == "error":
+        _health("prices", False)
     log(f"{name}: {state} -- {detail}")
     return extra
 
@@ -401,6 +415,7 @@ def run(db_path=None, ua=None, log=lambda *_: None):
             _timed("snapshot (after filings)", _snapshot, db_path, log)
             _timed("breakdowns", lambda c: step_breakdowns(c, log, ua, changed), db_path, log)
     finally:
+        _health("refresh", not any(s["state"] == "error" for s in status()["steps"]))
         _set(state="done", step=None,
              finished=datetime.utcnow().isoformat(timespec="seconds"))
     return status()

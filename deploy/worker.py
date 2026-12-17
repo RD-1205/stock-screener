@@ -75,6 +75,55 @@ def save_state(path, state):
         log(f"warning: could not write state file: {e}")
 
 
+def _health(component, good):
+    try:
+        from screener import health
+        health.ok(component) if good else health.fail(component, "ERROR")
+    except Exception:                                         # noqa: BLE001
+        pass
+
+
+QUOTE_CANARY_EVERY = 15 * 60
+NEWS_CANARY_EVERY = 3 * 3600
+CANARY_TICKER = "AAPL"
+
+
+def canary_due(now, last_quote, last_news, env=None):
+    """('quotes'|'news', ...) checks due at `now` (New York datetime).
+    last_* are epoch seconds of the previous run, or None. Off in the public
+    demo and without FINNHUB_API_KEY. Quotes: market hours only."""
+    env = os.environ if env is None else env
+    if env.get("SCREENER_PUBLIC_DEMO", "").strip().lower() in ("1", "on", "true", "yes") \
+            or not env.get("FINNHUB_API_KEY"):
+        return []
+    from screener.quotes import market_open
+    t = now.timestamp()
+    due = []
+    if market_open(now) and (last_quote is None or t - last_quote >= QUOTE_CANARY_EVERY):
+        due.append("quotes")
+    if last_news is None or t - last_news >= NEWS_CANARY_EVERY:
+        due.append("news")
+    return due
+
+
+def run_canary(kind, db_path):
+    """Same functions the site uses, uncached, so health.ok/fail (and the
+    AUTH_FAILED alert) fire from the worker even with no visitors."""
+    try:
+        if kind == "quotes":
+            from screener import db, quotes
+            conn = db.connect(db_path)
+            try:
+                quotes.get(conn, [CANARY_TICKER], fresh=True)
+            finally:
+                conn.close()
+        else:
+            from screener import news
+            news.general(1, fresh=True)
+    except Exception as e:                                    # noqa: BLE001
+        log(f"canary {kind} crashed: {type(e).__name__}")
+
+
 def run_full(db_path, ua):
     from screener import refresh
     refresh.run(db_path=db_path, ua=ua, log=log)
@@ -109,7 +158,12 @@ def main():
     log(f"worker up. state={state} run_on_start={first}")
     pending = first if first in jobs else None
 
+    last_canary = {"quotes": None, "news": None}
     while True:
+        if os.path.exists(db_path):
+            for kind in canary_due(datetime.now(NY), last_canary["quotes"], last_canary["news"]):
+                last_canary[kind] = time.time()
+                run_canary(kind, db_path)
         job = pending or due_job(datetime.now(NY), state)
         pending = None
         if job and os.path.exists(db_path):
@@ -117,8 +171,11 @@ def main():
             t0 = time.monotonic()
             try:
                 jobs[job](db_path, ua)
+                if job == "filings":
+                    _health("refresh", True)           # run_full records its own via refresh.run
             except Exception:                                 # noqa: BLE001
                 log("job crashed:\n" + traceback.format_exc())
+                _health("refresh", False)
             today = datetime.now(NY).date().isoformat()
             state[job] = today
             if job == "full":

@@ -11,10 +11,13 @@ Two routers:
               hundred requests -- so app.py mounts it only outside production.
 """
 
-from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, PlainTextResponse
 
-from screener import quotes, refresh, screen, series
+import hmac
+import os
+
+from screener import health, quotes, refresh, screen, series
 from web import security
 from web.catalog import run_screen
 from web.charts import annual_history
@@ -137,3 +140,15 @@ def healthz():
     return {"ok": True,
             "companies": conn.execute("SELECT COUNT(*) FROM snapshot").fetchone()[0],
             "vintages": len(screen.available_vintages(conn))}
+
+
+@router.get("/healthz/data", include_in_schema=False)
+def healthz_data(request: Request, token: str = ""):
+    """Private data-health line for the owner's uptime monitor. Without a
+    matching HEALTH_TOKEN (32+ chars) it is the site's ordinary 404 page."""
+    want = os.environ.get("HEALTH_TOKEN", "")
+    got = request.headers.get("x-health-token") or token or ""
+    if len(want) < 32 or not hmac.compare_digest(got.encode(), want.encode()):
+        raise HTTPException(404)
+    line = health.summary_line(health.evaluate(get_conn()))
+    return PlainTextResponse(line, headers={"Cache-Control": "no-store"})

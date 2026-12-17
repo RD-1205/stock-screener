@@ -33,7 +33,18 @@ def _fetch(category, key, timeout=8):
     url = FINNHUB_NEWS_URL.format(category=urllib.parse.quote(category), key=key)
     req = urllib.request.Request(url, headers={"Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read())
+        data = json.loads(r.read())
+    _health("ok")
+    return data
+
+
+def _health(kind, exc=None):
+    """One-line health record; can never break a page."""
+    try:
+        from . import health
+        health.ok("news") if kind == "ok" else health.fail_exc("news", exc)
+    except Exception:                                  # noqa: BLE001
+        pass
 
 
 def _placeholder(url):
@@ -132,7 +143,9 @@ def company(symbol, frm, to):
         req = urllib.request.Request(url, headers={"Accept": "application/json"})
         with urllib.request.urlopen(req, timeout=8) as r:
             raw = json.loads(r.read())
-    except Exception:                                  # noqa: BLE001
+        _health("ok")
+    except Exception as e:                             # noqa: BLE001
+        _health("fail", e)
         return hit[1] if hit else []
     items = _clean(raw)
     for item, r in zip(items, [x for x in raw if x.get("headline") and x.get("url")]):
@@ -183,7 +196,7 @@ def earnings(frm, to):
     return items
 
 
-def general(limit=10):
+def general(limit=10, fresh=False):
     """Recent market-moving headlines: macro, geopolitical, business.
 
     Never raises -- a dead provider or a missing key means an empty list,
@@ -195,12 +208,13 @@ def general(limit=10):
 
     now = time.monotonic()
     hit = _cache.get("general")
-    if hit and now - hit[0] < CACHE_TTL:
+    if hit and not fresh and now - hit[0] < CACHE_TTL:
         return hit[1][:limit]
 
     try:
         items = _clean(_fetch("general", key))
-    except Exception:                                  # noqa: BLE001
+    except Exception as e:                             # noqa: BLE001
+        _health("fail", e)
         stale = _cache.get("general")
         return stale[1][:limit] if stale else []
 

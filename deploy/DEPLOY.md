@@ -106,6 +106,51 @@ data, and the worker skips every vendor step. Set it back to `0` to restore.
   Either change it inside Postgres or `docker compose down` and `docker volume rm us-screener_pgdata` (loses accounts).
 - **Memory/disk:** `docker stats --no-stream`, `df -h /srv`.
 
+## 16. Monitoring
+Set in `.env` (see `env.production.example`): `HEALTH_TOKEN` (`openssl rand -hex 32`) and
+`ALERT_EMAIL` (your address; uses the SMTP settings from section 11), then `docker compose up -d`.
+
+Free monitor (UptimeRobot or Better Stack), email alerts to you:
+1. **Up check:** HTTPS status 200 on `https://<domain>/healthz`, every 5 min.
+2. **Data check:** keyword `ALL_OK` on `https://<domain>/healthz/data?token=<HEALTH_TOKEN>`, every 15 min.
+   (Without the token, or with a wrong one, that URL is an ordinary 404.)
+
+The data line looks like `DEGRADED quotes=AUTH_FAILED prices=ok news=ok sec=ok refresh=ok`
+(`off` = switched off by the kill switch / no key, not a failure):
+
+| State | Meaning | What to do |
+|---|---|---|
+| `AUTH_FAILED` (quotes, news) | the data key was revoked or is invalid (HTTP 401/403) | check/rotate the key; if it cannot be fixed fast, use the kill switch (section 13) |
+| `RATE_LIMITED` | the provider is returning 429 | usually clears alone; if constant, lower traffic or upgrade the plan |
+| `ERROR` | the last call failed some other way | `docker compose logs --tail 100 web worker` |
+| `STALE` prices | newest close is older than the last finished session (checked after 20:00 NY) | most likely the cloud IP is blocked by the price source (section 15); force a run with `WORKER_RUN_ON_START=full` |
+| `STALE` quotes | market open and no successful quote for 30 min | the worker canary (one AAPL quote every 15 min in market hours) failed or the worker is down; check `docker compose logs worker` |
+| `STALE` news | no successful news fetch for 6 h | the worker canary (general news every 3 h) failed or the worker is down |
+| `STALE` sec / refresh | no success for 36 h (refresh: 3.5 days over a weekend, longer after a holiday) | check the worker: `docker compose logs --tail 200 worker`, `SEC_USER_AGENT` set? |
+
+Email alerts (`ALERT_EMAIL`): sent at once the first time quotes/news get `AUTH_FAILED`, and when
+prices/refresh fail twice in a row; at most one email per subject per 6 hours. Each one carries the
+kill-switch line. If SMTP is not configured the app logs `alert not sent` instead.
+
+Status is kept in `/srv/us-screener/cache/health_status.json` (codes and UTC times only).
+
+**Off-server backup copy** (the server dies with the VM; `backups/` alone is not enough). Cloudflare R2
+free tier with rclone (Oracle Object Storage works the same way with its S3-compatible endpoint):
+1. Cloudflare dashboard -> R2 -> create bucket `us-screener-backups`; create an API token limited to that bucket (Object Read & Write).
+2. On the server: `sudo apt install rclone`, then `rclone config` -> new remote `r2`, type `s3`, provider `Cloudflare`,
+   paste the token's access key / secret and the endpoint `https://<account-id>.r2.cloudflarestorage.com`.
+3. Test: `rclone copy /srv/us-screener/backups r2:us-screener-backups`.
+4. Cron (`crontab -e`): `30 3 * * * rclone copy /srv/us-screener/backups r2:us-screener-backups --max-age 3d`
+   (the dump runs at 03:15 UTC). Keep the rclone credentials out of the repo.
+
+**Monthly restore test:** `cd deploy && ./restore-test.sh` restores the newest dump into a throwaway
+database inside the postgres container, compares row counts of users, sessions, watchlists and
+watchlist_items with the live database, drops the throwaway, and prints PASS or FAIL.
+
+**After every deploy or DNS/Cloudflare change:** `./verify.sh <domain>` (add `HEALTH_TOKEN=... ` in the
+environment to also check the data endpoint). Then check manually:
+SSL Labs https://www.ssllabs.com/ssltest/ , securityheaders.com , Mozilla Observatory https://observatory.mozilla.org/ .
+
 ## How the worker schedules things (America/New_York)
 - Weekdays from 18:30: full refresh (prices, index levels, snapshot, sentiment, earnings,
   index membership, SEC filings, normalize, breakdowns).

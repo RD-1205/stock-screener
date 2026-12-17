@@ -149,7 +149,16 @@ def _finnhub_quote(symbol, key, timeout=8):
     }
 
 
-def get(conn, symbols):
+def _health(kind, exc=None):
+    """One-line health record; can never break a page."""
+    try:
+        from . import health
+        health.ok("quotes") if kind == "ok" else health.fail_exc("quotes", exc)
+    except Exception:                               # noqa: BLE001
+        pass
+
+
+def get(conn, symbols, fresh=False):
     """Return {symbol: quote} for a list of tickers.
 
     Never raises. A dead provider degrades to last close rather than taking
@@ -165,7 +174,7 @@ def get(conn, symbols):
     for sym in symbols:
         sym = sym.upper()
         hit = _cache.get(sym)
-        if hit and now - hit[0] < CACHE_TTL:
+        if hit and not fresh and now - hit[0] < CACHE_TTL:
             out[sym] = hit[1]
             continue
 
@@ -173,8 +182,10 @@ def get(conn, symbols):
         if key:
             try:
                 quote = _finnhub_quote(sym, key)
-            except Exception:                       # noqa: BLE001
+                _health("ok")
+            except Exception as e:                  # noqa: BLE001
                 quote = None                        # fall through to close
+                _health("fail", e)
 
         if quote is None:
             eod = series.latest_change(conn, sym)
