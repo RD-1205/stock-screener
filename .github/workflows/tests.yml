@@ -32,7 +32,11 @@ jobs:
         with:
           python-version: "3.13"
       - name: Install exact versions
-        run: pip install --no-deps -r requirements.lock pip-audit
+        run: |
+          pip install --no-deps -r requirements.lock
+          pip check
+      - name: Install pip-audit (its own dependencies, kept out of the app's)
+        run: pip install pip-audit
       - name: Known vulnerabilities
         run: pip-audit -r requirements.lock --no-deps --disable-pip --progress-spinner off
       - name: Tests
