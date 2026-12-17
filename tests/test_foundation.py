@@ -37,6 +37,31 @@ def client():
     return _CACHE["client"]
 
 
+def test_stock_collections():
+    from unittest.mock import patch
+    c = client()
+    from web.collections_catalog import COLLECTIONS
+    from web.catalog import LISTS, PAGE_MAX
+    assert not LISTS.keys() & COLLECTIONS.keys()
+    sitemap = c.get("/sitemap.xml").text
+    index = c.get("/lists").text
+    for slug, item in COLLECTIONS.items():
+        assert 0 < len(item["tickers"]) == len(set(item["tickers"])) <= PAGE_MAX
+        url = "/lists/" + slug
+        assert url in sitemap and url in index
+        page = c.get(url)
+        assert page.status_code == 200 and item["name"] in page.text
+        assert all(symbol in page.text for symbol in item["tickers"])
+    themes = c.get("/lists?category=themes").text
+    assert "/lists/robotics" in themes and "/lists/pelosi-tracker" not in themes
+    assert c.get("/lists?category=unknown").status_code == 404
+    with patch.dict(COLLECTIONS["faang"], tickers=("MODT", "ABSENT")):
+        page = c.get("/lists/faang").text
+        assert "/stocks/MODT" in page and "/stocks/ABSENT" not in page
+        assert "Financials unavailable" in page
+    print("  OK  collection membership, navigation, sitemap and partial coverage")
+
+
 # ------------------------------------------------------------------ theming
 
 def test_theme_applied_before_paint():

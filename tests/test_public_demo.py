@@ -98,7 +98,12 @@ def test_screener_and_lists():
     for gone in ("Mkt cap", "P/E", "Valuation", "P/B"):
         assert gone not in html, gone
     clean(c, "/screens")
-    clean(c, "/lists")
+    from web.collections_catalog import COLLECTIONS
+    index = clean(c, "/lists")
+    assert "/lists/lowest-pe-stocks" not in index
+    for slug in COLLECTIONS:
+        page = clean(c, "/lists/" + slug)
+        assert all(label not in page for label in ("Mkt cap", "P/E", "P/B"))
     clean(c, "/stocks")
     clean(c, "/stocks?sort=gainers&band=mega&index=sp500")
     clean(c, "/search?q=Modern")

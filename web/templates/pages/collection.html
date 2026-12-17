@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_partials/logo.html" import logo %}
+{% from "_partials/watch.html" import watch_button %}
+{% block title %}{{ item.name }} — Stock lists — {{ site_name }}{% endblock %}
+{% block description %}{{ item.description }}{% endblock %}
+{% block content %}
+<nav class="row" aria-label="Breadcrumb">
+  <a href="/lists">Lists</a> / <a href="/lists?category={{ item.category }}">{{ category }}</a>
+</nav>
+<h1>{{ item.name }}</h1>
+<p class="sub">{{ item.description }}</p>
+<div class="panel">
+  <div class="row">
+    <strong>{{ item.tickers|length }} tickers</strong>
+    <span class="dim">{% if item.category in ('portfolios', 'government') %}Historical snapshot · {% endif %}{{ item.status }}</span>
+    {% if item.source %}<a href="{{ item.source }}" target="_blank" rel="noopener">View source ↗</a>{% endif %}
+  </div>
+  {% if item.note %}<p>{{ item.note }}</p>{% endif %}
+</div>
+<section class="sub-section">
+  <h2>Latest financials</h2>
+  <p class="sub">Figures use the latest available SEC filings. Three-year growth is annualized.</p>
+  {% if financials %}
+    <div class="panel table-scroll">
+      <table class="fin-table">
+        <thead><tr>
+          <th>Ticker</th><th>Company</th><th>Revenue (TTM)</th><th>Revenue growth (3y)</th>
+          <th>Net margin</th><th>ROE</th>{% if accounts_on %}<th>Watchlist</th>{% endif %}
+        </tr></thead>
+        <tbody>
+          {% for ticker in item.tickers %}
+            {% set r = financials.get(ticker) %}
+            <tr>
+              {% if r %}
+                <td><a class="with-logo" href="/stocks/{{ ticker }}">{% if not public_demo %}{{ logo(ticker, 18) }}{% endif %}{{ ticker }}</a></td>
+                <td>{{ r.name }}</td>
+                <td>{{ render_cell(r.revenue_ttm, 'money') }}</td>
+                <td>{{ render_cell(r.revenue_cagr_3y, 'pct') }}</td>
+                <td>{{ render_cell(r.net_margin, 'pct') }}</td>
+                <td>{{ render_cell(r.roe, 'pct') }}</td>
+                {% if accounts_on %}<td>{{ watch_button(request, ticker) }}</td>{% endif %}
+              {% else %}
+                <td>{{ ticker }}</td><td class="dim" colspan="{{ 6 if accounts_on else 5 }}">Financials unavailable</td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty">Financials unavailable for {{ item.tickers|join(', ') }}.</div>
+  {% endif %}
+</section>
+{% endblock %}

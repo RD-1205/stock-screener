@@ -1,0 +1,75 @@
+"""Editorial stock groups. Membership is separate from metric rankings."""
+
+CATEGORIES = {
+    "featured": "Featured",
+    "themes": "Themes",
+    "portfolios": "Portfolios",
+    "government": "Government",
+    "rankings": "Rankings",
+}
+
+
+def group(slug, name, category, description, symbols, status="Curated", source=None, note=None):
+    return dict(slug=slug, name=name, category=category, description=description,
+                tickers=tuple(symbols.split()), status=status, source=source, note=note)
+
+
+_groups = [
+    group("magnificent-seven", "Magnificent Seven", "featured",
+          "Compare seven tech leaders across cloud computing, chips, consumer devices and electric vehicles.",
+          "GOOGL AMZN AAPL META MSFT NVDA TSLA", "MAG7",
+          "https://www.fidelity.com/learning-center/smart-money/magnificent-7-stocks",
+          "Alphabet appears once, through its Class A shares."),
+    group("faang", "FAANG", "featured",
+          "Follow the original internet growth cohort. Meta and Alphabet carry the former Facebook and Google names in the acronym.",
+          "META AMZN AAPL NFLX GOOGL"),
+    group("ai-infrastructure", "AI infrastructure", "featured",
+          "Trace the hardware behind AI workloads from processors to networking, servers and cooling.",
+          "NVDA AMD AVGO ANET DELL VRT"),
+    group("semiconductors", "Semiconductor companies", "themes",
+          "Compare chip designers, manufacturers and equipment suppliers across the semiconductor cycle.",
+          "NVDA AMD INTC QCOM TXN AMAT LRCX"),
+    group("data-centers", "Data centers", "themes",
+          "Explore the landlords, electrical equipment suppliers and network builders behind cloud capacity.",
+          "EQIX DLR VRT ETN ANET"),
+    group("nuclear-energy", "Nuclear energy", "themes",
+          "Follow nuclear power from fuel enrichment and reactor components to electricity generation.",
+          "LEU BWXT CEG VST"),
+    group("quantum-computing", "Quantum computing", "themes",
+          "Compare specialist quantum hardware developers with larger companies building quantum systems.",
+          "IONQ RGTI QBTS IBM GOOGL"),
+    group("space-economy", "Space economy", "themes",
+          "Explore businesses that launch spacecraft, operate satellite networks or capture Earth imagery.",
+          "RKLB ASTS IRDM PL"),
+    group("cybersecurity", "Cybersecurity", "themes",
+          "Compare companies protecting devices, networks, cloud applications and employee identities.",
+          "CRWD PANW FTNT ZS OKTA"),
+    group("robotics", "Robotics and automation", "themes",
+          "See how automation businesses differ across factory controls, machine vision and surgical robotics.",
+          "ROK TER CGNX ISRG"),
+    group("american-banks", "American banking giants", "themes",
+          "Compare large US banks across consumer lending, investment banking and wealth management.",
+          "JPM BAC C WFC GS MS"),
+    group("claude-portfolio", "Claude Portfolio", "portfolios",
+          "Explore three holdings published by Dr. Lira’s AI Finance Labs for its Claude strategy on Autopilot.",
+          "BOXX ALNY NFLX", "16 Dec 2026",
+          "https://start.joinautopilot.com/strategies/claude-portfolio-950048",
+          "Three of 19 reported holdings. BOXX is a fund and may lack company financials. The publisher’s page changes over time."),
+    group("inverse-cramer", "Inverse Jim Cramer", "portfolios",
+          "Explore selected stocks sold short by the Inverse Cramer Tracker ETF in its contrarian strategy.",
+          "RL BX FHN CELH ALB VICI LEN WING LNTH COIN", "31 May 2023",
+          "https://www.sec.gov/Archives/edgar/data/1644419/000175272423160071/inversecramer_nportex.htm",
+          "The fund also held long positions. These short positions belong to the ETF and say nothing about Cramer’s personal account."),
+    group("pelosi-tracker", "Nancy Pelosi Tracker", "government",
+          "See the five stocks underlying call options purchased by Nancy Pelosi’s spouse on one reporting date.",
+          "GOOGL AMZN NVDA TEM VST", "14 Jan 2025",
+          "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2025/20026590.pdf",
+          "House filing 20026590 reports option purchases. It does not establish current ownership of shares."),
+    group("us-government", "U.S. Government Tracker", "government",
+          "Revisit five banks that received federal capital during the 2008 financial crisis.",
+          "BAC BK C GS JPM", "28 Oct 2008",
+          "https://home.treasury.gov/system/files/136/TARPfirst-105report.pdf#page=10",
+          "Treasury purchased preferred shares with warrants under the Capital Purchase Program. The tickers identify recipients only."),
+]
+
+COLLECTIONS = {item["slug"]: item for item in _groups}

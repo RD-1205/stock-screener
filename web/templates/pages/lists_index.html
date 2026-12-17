@@ -1,11 +1,50 @@
 {% extends "base.html" %}
 {% block title %}Stock lists — {{ site_name }}{% endblock %}
-{% block description %}Companies ranked by ROE, P/E, revenue growth, debt-to-equity, free cash flow and more, computed from SEC filing data.{% endblock %}
+{% from "_partials/logo.html" import logo %}
+{% block description %}Explore stock collections by theme, portfolio and government activity, or rank US companies by financial metrics.{% endblock %}
 
 {% block content %}
 <h1>Lists</h1>
-<p class="sub">The top 50 US companies by a single metric, updated with the data.</p>
+<p class="sub">Explore curated collections or compare US companies by a single financial metric.</p>
+{% set active = active|default('all') %}
+<nav class="tabs tabs-page" aria-label="List categories">
+  <a class="tab{% if active == 'all' %} is-active{% endif %}" href="/lists"
+     {% if active == 'all' %}aria-current="page"{% endif %}>All</a>
+  {% for key, label in categories.items() %}
+    <a class="tab{% if active == key %} is-active{% endif %}" href="/lists?category={{ key }}"
+       {% if active == key %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
 
+{% for key, label in categories.items() if key != 'rankings' and active in ('all', key) %}
+  {% set group = collections|selectattr('category', 'equalto', key)|list %}
+  {% if group %}
+  <section>
+    <h2>{{ label }}</h2>
+    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">
+      {% for item in group %}
+        <article class="panel">
+          <div class="row">
+            {% if not public_demo %}
+              {% for ticker in item.tickers[:4] %}{{ logo(ticker, 24) }}{% endfor %}
+            {% endif %}
+            <span class="muted">{{ item.status }}</span>
+          </div>
+          <h3><a href="/lists/{{ item.slug }}">{{ item.name }}</a></h3>
+          <p class="muted">{{ item.description }}</p>
+          {% if item.tickers %}
+            <div class="mono dim">{{ item.tickers[:4]|join(' · ') }}{% if item.tickers|length > 4 %} +{{ item.tickers|length - 4 }}{% endif %}</div>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+{% endfor %}
+
+{% if active in ('all', 'rankings') %}
+<h2>{{ categories.rankings }}</h2>
+<p class="sub">The top 50 US companies by a single metric, updated with the data.</p>
 <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">
   {% for l in lists %}
     <div class="panel">
@@ -15,4 +54,5 @@
     </div>
   {% endfor %}
 </div>
+{% endif %}
 {% endblock %}

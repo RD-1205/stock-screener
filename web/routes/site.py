@@ -13,6 +13,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from screener import coverage, demo
 from web import security
 from web.catalog import LISTS, SCREENS
+from web.collections_catalog import COLLECTIONS
 from web.content import legal
 from web.core import SITE_NAME, SITE_URL, get_conn, templates
 
@@ -129,6 +130,7 @@ def sitemap():
             "/methodology", "/about", "/terms", "/privacy", "/disclaimer"]
     urls += [f"/screens/{slug}" for slug in SCREENS]
     urls += [f"/lists/{slug}" for slug in LISTS]
+    urls += [f"/lists/{slug}" for slug in COLLECTIONS]
     try:
         urls += [f"/stocks/{r[0]}" for r in get_conn().execute(
             f"SELECT ticker FROM snapshot WHERE ticker IS NOT NULL "

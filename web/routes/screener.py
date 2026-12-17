@@ -9,6 +9,7 @@ from screener import screen
 from web.catalog import (EXPORT_MAX, LISTS, PAGE_MAX, SCREENS, SELECT, TABLE_COLS, clamp,
                          results_ctx, run_screen, screen_cards, view_cols)
 from web.core import get_conn, templates
+from web.collections_catalog import CATEGORIES, COLLECTIONS
 
 router = APIRouter()
 
@@ -146,16 +147,30 @@ def screen_detail(request: Request, slug: str,
 
 
 @router.get("/lists", response_class=HTMLResponse)
-def lists_index(request: Request):
-    """Gallery of the curated per-metric list pages, same job as /screens:
-    onboarding plus a hub other pages and the sitemap can link into."""
+def lists_index(request: Request, category: str = "all"):
+    if category != "all" and category not in CATEGORIES:
+        raise HTTPException(404, "List category not found")
     return templates.TemplateResponse(request, "pages/lists_index.html", {
+        "active": category, "categories": CATEGORIES, "collections": list(COLLECTIONS.values()),
         "lists": [{"slug": s, **cfg} for s, cfg in LISTS.items()],
     })
 
 
 @router.get("/lists/{slug}", response_class=HTMLResponse)
 def list_detail(request: Request, slug: str):
+    if slug in COLLECTIONS:
+        item = COLLECTIONS[slug]
+        tickers = item["tickers"]
+        marks = ",".join("?" for _ in tickers)
+        rows = get_conn().execute(
+            "SELECT ticker, name, revenue_ttm, net_margin, roe, revenue_cagr_3y "
+            f"FROM snapshot WHERE ticker IN ({marks}) LIMIT ?",
+            (*tickers, clamp(len(tickers), PAGE_MAX)),
+        )
+        return templates.TemplateResponse(request, "pages/collection.html", {
+            "item": item, "category": CATEGORIES[item["category"]],
+            "financials": {row["ticker"]: row for row in rows},
+        })
     cfg = LISTS.get(slug)
     if not cfg:
         raise HTTPException(404, "List not found")
